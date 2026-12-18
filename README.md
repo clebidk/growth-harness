@@ -1,0 +1,70 @@
+# Growth Harness
+
+A living, theory-first skeleton for helping product, service, and software businesses grow their reach, general search visibility, answer engine optimization (AEO), and visibility inside large language model (LLM) assistants.
+
+The goal is simple: help small businesses and startups get found and recommended more often, when buyers search Google and when they ask ChatGPT, Perplexity, Gemini, Claude, Copilot, or Grok what to buy, who to hire, or which tool to use. More of the right recommendations means more leads, more business, and a wider spread of the brand.
+
+**Status: theory skeleton.** This repo records the method, the decision rules, and the templates. It does not ship execution code yet. See the [roadmap](#roadmap).
+
+## What the harness covers
+
+| Surface | Question it answers | Where it lives here |
+|---|---|---|
+| Reach and brand spread | Do the sources buyers and engines trust mention us, accurately? | [frameworks/openaeo.md](frameworks/openaeo.md) (third-party lists, communities, profiles) |
+| General search (SEO) | Can Google and Bing find, index, and rank the pages that matter? | [frameworks/openaeo.md](frameworks/openaeo.md) (site readiness, top-20 pages) |
+| AEO / GEO | When an engine writes one answer, are we in it, cited, and described correctly? | [frameworks/openaeo.md](frameworks/openaeo.md) |
+| LLM visibility over time | Week to week, are we recommended more often, and what is the next fix? | [frameworks/aeo-scout.md](frameworks/aeo-scout.md) |
+
+## How the pieces fit
+
+```
+frameworks/        the two source methods, written up as theory
+  openaeo.md       deep audit method (from Jam's OpenAEO) + curated 2026 AEO resources
+  aeo-scout.md     weekly visibility loop (from Jayden's AEO Scout concept)
+playbooks/         how the harness adapts to each business type
+  product-dtc.md   physical products and direct-to-consumer brands
+  service-local.md local and professional service businesses
+  software-saas.md software, SaaS, and developer tools
+templates/         blank worksheets for real runs later
+  buyer-prompt-audit.md
+  weekly-fix-list.md
+```
+
+The loop the harness is built around:
+
+1. **Discover** the questions buyers actually ask, in the category's words and in the buyer's own words.
+2. **Ask** a fixed set of those questions on the AI engines buyers use, and look at what ranks on Google for the same questions.
+3. **Score** mentions, citations, and real recommendations separately, and note which competitors win instead.
+4. **Diagnose** why: wrong facts, missing pages, crawler blocks, absence from the third-party lists and communities engines cite.
+5. **Fix** with a short, ranked list where every action points to evidence.
+6. **Rerun** the same questions the same way and compare against the noise floor.
+
+## Where to start
+
+- New to AEO: read [frameworks/openaeo.md](frameworks/openaeo.md) sections 1 to 3.
+- Planning ongoing tracking: read [frameworks/aeo-scout.md](frameworks/aeo-scout.md).
+- Working with a specific kind of business: open the matching file in [playbooks/](playbooks/).
+- Running a client audit later: copy [templates/buyer-prompt-audit.md](templates/buyer-prompt-audit.md), then [templates/weekly-fix-list.md](templates/weekly-fix-list.md).
+
+## Roadmap
+
+| Phase | What | Status |
+|---|---|---|
+| 1. Theory skeleton | Method write-ups, business-type playbooks, blank templates | This release |
+| 2. First manual runs | Fill the templates by hand for real businesses; refine the playbooks from what the runs show | Planned |
+| 3. Execution helpers | Prompt-set checks, answer scoring sheets, site-readiness checks, rerun comparison | Planned |
+| 4. Weekly automation | Scheduled reruns of the frozen prompt set, history, and a generated weekly fix list | Planned |
+
+## Sources and attribution
+
+This skeleton builds on public work by others and credits it throughout:
+
+- **Jam, OpenAEO**: [github.com/wespreadjam/openaeo](https://github.com/wespreadjam/openaeo), MIT licensed. The main source for [frameworks/openaeo.md](frameworks/openaeo.md). Introduced in [this post](https://x.com/spreadjam/status/2127504549909078019).
+- **Jam, aeo resources 2026**: [github.com/wespreadjam/aeo-resources](https://github.com/wespreadjam/aeo-resources). A curated link collection, announced in [this post](https://x.com/spreadjam/status/2129984280021397896). It carries no license file, so this repo links to it and summarizes it rather than copying it.
+- **Jayden (@thejayden), AEO Scout**: [this post](https://x.com/thejayden/status/2131147338584367224). The source for the weekly loop in [frameworks/aeo-scout.md](frameworks/aeo-scout.md).
+
+Numbers quoted from those sources are theirs, measured in their audits, and are labeled that way. They are not results of this harness.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Upstream material keeps its own terms.
