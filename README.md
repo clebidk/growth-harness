@@ -11,16 +11,17 @@ The goal is simple: help small businesses and startups get found and recommended
 | Surface | Question it answers | Where it lives here |
 |---|---|---|
 | Reach and brand spread | Do the sources buyers and engines trust mention us, accurately? | [frameworks/openaeo.md](frameworks/openaeo.md) (third-party lists, communities, profiles) |
-| General search (SEO) | Can Google and Bing find, index, and rank the pages that matter? | [frameworks/openaeo.md](frameworks/openaeo.md) (site readiness, top-20 pages) |
+| General search (SEO) | Can Google and Bing find, index, and rank the pages that matter? | [frameworks/openaeo.md](frameworks/openaeo.md) (site readiness, top-20 pages), [frameworks/general-search-pages.md](frameworks/general-search-pages.md) (page opportunities and reviewed page changes) |
 | AEO / GEO | When an engine writes one answer, are we in it, cited, and described correctly? | [frameworks/openaeo.md](frameworks/openaeo.md) |
 | LLM visibility over time | Week to week, are we recommended more often, and what is the next fix? | [frameworks/aeo-scout.md](frameworks/aeo-scout.md) |
 
 ## How the pieces fit
 
 ```
-frameworks/        the two source methods, written up as theory
+frameworks/        the source methods, written up as theory
   openaeo.md       deep audit method (from Jam's OpenAEO) + curated 2026 AEO resources
   aeo-scout.md     weekly visibility loop (from Jayden's AEO Scout concept)
+  general-search-pages.md  Search Console opportunities, page map, reviewed page changes (adapted from Conqueror)
 playbooks/         how the harness adapts to each business type
   product-dtc.md   physical products and direct-to-consumer brands
   service-local.md local and professional service businesses
@@ -28,6 +29,7 @@ playbooks/         how the harness adapts to each business type
 templates/         blank worksheets for real runs later
   buyer-prompt-audit.md
   weekly-fix-list.md
+  search-opportunity-map.md
 ```
 
 The loop the harness is built around:
@@ -43,6 +45,7 @@ The loop the harness is built around:
 
 - New to AEO: read [frameworks/openaeo.md](frameworks/openaeo.md) sections 1 to 3.
 - Planning ongoing tracking: read [frameworks/aeo-scout.md](frameworks/aeo-scout.md).
+- Improving pages for Google search: read [frameworks/general-search-pages.md](frameworks/general-search-pages.md), then copy [templates/search-opportunity-map.md](templates/search-opportunity-map.md).
 - Working with a specific kind of business: open the matching file in [playbooks/](playbooks/).
 - Running a client audit later: copy [templates/buyer-prompt-audit.md](templates/buyer-prompt-audit.md), then [templates/weekly-fix-list.md](templates/weekly-fix-list.md).
 
@@ -62,6 +65,7 @@ This skeleton builds on public work by others and credits it throughout:
 - **Jam, OpenAEO**: [github.com/wespreadjam/openaeo](https://github.com/wespreadjam/openaeo), MIT licensed. The main source for [frameworks/openaeo.md](frameworks/openaeo.md). Introduced in [this post](https://x.com/spreadjam/status/2127504549909078019).
 - **Jam, aeo resources 2026**: [github.com/wespreadjam/aeo-resources](https://github.com/wespreadjam/aeo-resources). A curated link collection, announced in [this post](https://x.com/spreadjam/status/2129984280021397896). It carries no license file, so this repo links to it and summarizes it rather than copying it.
 - **Jayden (@thejayden), AEO Scout**: [this post](https://x.com/thejayden/status/2131147338584367224). The source for the weekly loop in [frameworks/aeo-scout.md](frameworks/aeo-scout.md).
+- **cris (@crissbuilds), Conqueror promo**: [this post](https://x.com/crissbuilds/status/2133880657864798367). It led to [Conqueror](https://conquerorapp.com/) and its public repository [Shipper-dot-now/conqueror-seo](https://github.com/Shipper-dot-now/conqueror-seo) (FSL-1.1-ALv2). The general-search workflow ideas in [frameworks/general-search-pages.md](frameworks/general-search-pages.md) are adapted from those public pages in our own words; nothing is copied.
 
 Numbers quoted from those sources are theirs, measured in their audits, and are labeled that way. They are not results of this harness.
 
