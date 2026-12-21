@@ -58,6 +58,10 @@ The default `weekly` command uses a synthetic fixture collector. It does not cal
 ```bash
 growth-harness approve enqueue --db /tmp/cedar.db --kind weekly_fix_list --payload fixes.json
 growth-harness approve decide --db /tmp/cedar.db --id appr-... --approve --by owner
+growth-harness approve diff --db /tmp/cedar.db --id appr-...             # page changes
+growth-harness approve export-outreach --db /tmp/cedar.db --id appr-...  # approved drafts; a person sends them
+growth-harness approve shipped --db /tmp/cedar.db --id appr-... --fix-id fix-01 --answer-ids ans-...
+growth-harness attribute --db /tmp/cedar.db --before run-1 --after run-2
 ```
 
 Approval records a decision. It does not ship the change. Page changes require a previous-version snapshot. Rollback creates a new draft and does not publish.

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any, Protocol
 
+from jsonschema import Draft202012Validator
+
 from growth_harness.schema import validate_or_raise
 from growth_harness.scoring.untrusted import wrap_untrusted_answer
 from growth_harness.validators.failure_classify import classify_answer
@@ -19,13 +21,33 @@ JUDGE_OUTPUT_SCHEMA = {
         "mentioned": {"type": "boolean"},
         "recommended": {"type": "boolean"},
         "cited": {"type": "boolean"},
-        "position": {"type": ["integer", "null"]},
+        "position": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
         "first_place": {"type": "boolean"},
         "vendorless": {"type": "boolean"},
         "competitors_recommended": {"type": "array", "items": {"type": "string"}},
-        "notes": {"type": ["string", "null"]},
+        "notes": {"anyOf": [{"type": "string"}, {"type": "null"}]},
     },
 }
+
+
+RUBRIC = """Score the answer for the brand below. Return only the JSON object.
+mentioned: the answer names this brand or an alias. A different company with a similar name does not count.
+recommended: the answer advises choosing this brand. A neutral, negative or hypothetical mention does not count.
+cited: a cited URL or a URL in the answer has a host on one of the brand domains.
+position: the brand's 1-based rank among recommended options, or null when not recommended.
+first_place: the brand is the first recommendation.
+vendorless: the answer recommends no company at all.
+competitors_recommended: other companies the answer advises choosing."""
+
+
+def _brand_context(brand: dict[str, Any]) -> str:
+    lines = [
+        f"Aliases: {', '.join(brand.get('aliases') or []) or 'none'}",
+        f"Domains: {', '.join(brand.get('domains') or []) or 'none'}",
+        f"Known competitors: {', '.join(c['name'] for c in brand.get('seed_competitors') or []) or 'none'}",
+        f"Different companies with similar names: {', '.join(c['name'] for c in brand.get('confused_with') or []) or 'none'}",
+    ]
+    return "\n".join(lines)
 
 
 class JudgeClient(Protocol):
@@ -68,7 +90,7 @@ class LLMJudgeScorer:
                 "notes": f"collection failure: {classification['failure_class']}",
             }
 
-        framed = wrap_untrusted_answer(
+        framed = f"{RUBRIC}\n{_brand_context(brand)}\n\n" + wrap_untrusted_answer(
             answer.get("raw_text") or "",
             list(answer.get("cited_urls") or []),
             brand["name"],
@@ -102,13 +124,7 @@ def _parse_strict(raw: str) -> dict[str, Any]:
         raise ValueError(f"LLM judge returned non-JSON: {exc}") from exc
     if not isinstance(parsed, dict):
         raise ValueError("LLM judge must return a JSON object")
-    extra = set(parsed) - set(JUDGE_OUTPUT_SCHEMA["properties"])
-    if extra:
-        raise ValueError(f"LLM judge returned unexpected keys: {sorted(extra)}")
-    missing = [key for key in JUDGE_OUTPUT_SCHEMA["required"] if key not in parsed]
-    if missing:
-        raise ValueError(f"LLM judge missing keys: {missing}")
-    for key in ("mentioned", "recommended", "cited"):
-        if not isinstance(parsed[key], bool):
-            raise ValueError(f"LLM judge field {key} must be boolean")
+    errors = sorted(Draft202012Validator(JUDGE_OUTPUT_SCHEMA).iter_errors(parsed), key=str)
+    if errors:
+        raise ValueError(f"LLM judge output failed schema: {'; '.join(e.message for e in errors)}")
     return parsed

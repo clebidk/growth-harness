@@ -21,10 +21,13 @@ def run_golden_evals(
     golden: Path | None = None,
     min_agreement: float = 0.9,
     min_kappa: float = 0.8,
+    scorer=score_answer,
+    dataset_name: str = "dataset.json",
+    labels_name: str = "labels.json",
 ) -> dict[str, Any]:
     root = golden or golden_dir()
-    dataset = load_json(root / "dataset.json")
-    labels = {row["id"]: row for row in load_json(root / "labels.json")["labels"]}
+    dataset = load_json(root / dataset_name)
+    labels = {row["id"]: row for row in load_json(root / labels_name)["labels"]}
     prompts = {prompt["id"]: prompt for prompt in prompt_set["prompts"]}
 
     rows: list[dict[str, Any]] = []
@@ -52,7 +55,7 @@ def run_golden_evals(
             collector_error=answer.get("collection_error"),
         )
         prompt = prompts.get(item["prompt_id"])
-        score = score_answer(answer, brand, prompt)
+        score = scorer(answer, brand, prompt)
         predicted_failure = classification["is_failure"]
         failure_pairs.append((predicted_failure, bool(label["is_failure"])))
 

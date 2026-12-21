@@ -8,15 +8,29 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from growth_harness.approvals.queue import decide, enqueue, rollback_page_change
+from growth_harness.approvals.attribution import attribute
+from growth_harness.approvals.queue import (
+    decide,
+    diff_page_change,
+    enqueue,
+    export_outreach,
+    record_shipped,
+    rollback_page_change,
+)
 from growth_harness.contracts import check_contracts
+from growth_harness.evals.calibration import calibrate
 from growth_harness.evals.runner import run_golden_evals
 from growth_harness.observability.trace import audit_trail
 from growth_harness.paths import fixtures_dir, repo_root
+from growth_harness.runner.adapters import ImportCollector
 from growth_harness.runner.collectors import FixtureCollector
+from growth_harness.runner.search_console import import_search_console
+from growth_harness.runner.site_checks import check_directory, check_site, http_fetch
 from growth_harness.runner.weekly import WeeklyRunner
 from growth_harness.schema import SCHEMA_FILES, check_all_schemas, load_json, validate_instance
 from growth_harness.scoring.baseline import score_answer
+from growth_harness.scoring.claude_client import ClaudeJudgeClient
+from growth_harness.scoring.llm_judge import LLMJudgeScorer
 from growth_harness.store import Store
 from growth_harness.validators.evidence_check import check_evidence
 from growth_harness.validators.failure_classify import classify_answer, classify_record
@@ -84,6 +98,24 @@ def main(argv: list[str] | None = None) -> int:
     weekly.add_argument("--prompt-set", required=True)
     weekly.add_argument("--run-id")
     weekly.add_argument("--resume")
+    weekly.add_argument("--answers", help="Replay recorded answers from a JSON file instead of the fixture")
+
+    calibration = sub.add_parser("calibrate", help="Score the expanded labelled set and list disagreements")
+    calibration.add_argument("--scorer", choices=["baseline", "llm"], default="baseline")
+    calibration.add_argument(
+        "--max-cost-usd", type=float, default=0.0, help="Spending cap for --scorer llm; 0 blocks every call"
+    )
+
+    site = sub.add_parser("site-check", help="Check robots.txt, llms.txt, metadata and template leaks")
+    site_source = site.add_mutually_exclusive_group(required=True)
+    site_source.add_argument("--dir", help="Folder of saved files (offline)")
+    site_source.add_argument("--url", help="Live site; needs --allow-network")
+    site.add_argument("--page", action="append", help="Page path to check with --url; repeatable")
+    site.add_argument("--allow-network", action="store_true")
+
+    gsc = sub.add_parser("gsc-import", help="Summarize a Search Console CSV export")
+    gsc.add_argument("--csv", required=True)
+    gsc.add_argument("--brand")
 
     approve = sub.add_parser("approve", help="Draft-only approval queue")
     approve_sub = approve.add_subparsers(dest="approve_command", required=True)
@@ -106,6 +138,24 @@ def main(argv: list[str] | None = None) -> int:
     rb = approve_sub.add_parser("rollback")
     rb.add_argument("--db", required=True)
     rb.add_argument("--id", required=True)
+    for name, text in (
+        ("diff", "Show a page change as a unified diff"),
+        ("export-outreach", "Print an approved outreach draft for a person to send"),
+    ):
+        command = approve_sub.add_parser(name, help=text)
+        command.add_argument("--db", required=True)
+        command.add_argument("--id", required=True)
+    shipped = approve_sub.add_parser("shipped", help="Record that the owner shipped an approved fix")
+    shipped.add_argument("--db", required=True)
+    shipped.add_argument("--id", required=True)
+    shipped.add_argument("--fix-id", required=True)
+    shipped.add_argument("--fact-ids", nargs="*", default=[])
+    shipped.add_argument("--answer-ids", nargs="*", default=[])
+
+    attribution = sub.add_parser("attribute", help="Compare shipped fixes' target answers between two runs")
+    attribution.add_argument("--db", required=True)
+    attribution.add_argument("--before", required=True)
+    attribution.add_argument("--after", required=True)
 
     audit = sub.add_parser("audit-trail", help="Link fixes to fact ids and answer ids")
     audit.add_argument("--db", required=True)
@@ -177,12 +227,25 @@ def _dispatch(args: argparse.Namespace) -> int:
         )
         _print({k: v for k, v in report.items() if k != "rows"} | {"mismatches": [r for r in report["rows"] if not r["match"]]})
         return 0 if report["ok"] else 1
+    if args.command == "calibrate":
+        return _calibrate(args)
+    if args.command == "site-check":
+        return _site_check(args)
+    if args.command == "gsc-import":
+        brand = load_json(Path(args.brand)) if args.brand else None
+        _print(import_search_console(Path(args.csv), brand))
+        return 0
     if args.command == "store":
         return _store_cmd(args)
     if args.command == "weekly":
         return _weekly(args)
     if args.command == "approve":
         return _approve(args)
+    if args.command == "attribute":
+        store = Store(args.db)
+        _print(attribute(store, args.before, args.after))
+        store.close()
+        return 0
     if args.command == "audit-trail":
         store = Store(args.db)
         _print(audit_trail(store, args.run))
@@ -228,11 +291,38 @@ def _store_cmd(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fixture(name: str) -> Any:
+    return load_json(fixtures_dir() / "synthetic" / "cedar-and-steam" / name)
+
+
+def _calibrate(args: argparse.Namespace) -> int:
+    client = None
+    scorer = score_answer
+    if args.scorer == "llm":
+        client = ClaudeJudgeClient(max_cost_usd=args.max_cost_usd)
+        scorer = LLMJudgeScorer(client).score_answer
+    report = calibrate(scorer, _fixture("brand.json"), _fixture("prompt_set.v1.json"))
+    if client:
+        report["judge"] = {"model": client.model, "calls": client.calls, "spent_usd": round(client.spent_usd, 4)}
+    _print(report)
+    return 1 if report["errors"] else 0
+
+
+def _site_check(args: argparse.Namespace) -> int:
+    if args.dir:
+        _print(check_directory(Path(args.dir)))
+        return 0
+    if not args.allow_network:
+        raise SystemExit("--url fetches a live site; pass --allow-network to do that")
+    _print(check_site(args.url, http_fetch, tuple(args.page or ["/"])))
+    return 0
+
+
 def _weekly(args: argparse.Namespace) -> int:
     store = Store(args.db)
     runner = WeeklyRunner(
         store,
-        FixtureCollector(),
+        ImportCollector.from_file(Path(args.answers)) if args.answers else FixtureCollector(),
         brand=load_json(Path(args.brand)),
         prompt_set=load_json(Path(args.prompt_set)),
         config=load_json(Path(args.config)),
@@ -275,6 +365,20 @@ def _approve(args: argparse.Namespace) -> int:
         _print(decide(store, args.id, approve=args.approve, decided_by=args.by))
     elif args.approve_command == "rollback":
         _print(rollback_page_change(store, args.id))
+    elif args.approve_command == "diff":
+        print(diff_page_change(store, args.id))
+    elif args.approve_command == "export-outreach":
+        print(export_outreach(store, args.id))
+    elif args.approve_command == "shipped":
+        _print(
+            record_shipped(
+                store,
+                fix_id=args.fix_id,
+                approval_id=args.id,
+                fact_ids=args.fact_ids,
+                answer_ids=args.answer_ids,
+            )
+        )
     store.close()
     return 0
 
