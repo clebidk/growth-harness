@@ -75,6 +75,26 @@ growth-harness weekly --db /tmp/cedar.db \
 
 The weekly command uses a synthetic fixture collector. It does not call live engines, send outreach, or publish pages. Stage contracts: [specs/stage-contracts.md](specs/stage-contracts.md). Agent entry point: [SKILL.md](SKILL.md).
 
+### Beyond the fixture
+
+Every command below is offline and free unless a flag says otherwise.
+
+```bash
+growth-harness weekly ... --answers answers.json      # replay answers you recorded elsewhere
+growth-harness site-check --dir saved-site/           # robots.txt, llms.txt and *.html from disk
+growth-harness site-check --url https://example.com --page / --allow-network
+growth-harness gsc-import --csv Queries.csv --brand brand.json
+growth-harness calibrate                              # baseline scorer on the harder labelled set
+growth-harness calibrate --scorer llm --max-cost-usd 5   # paid: calls the Claude API
+growth-harness approve diff --db g.db --id appr-...
+growth-harness approve export-outreach --db g.db --id appr-...
+growth-harness attribute --db g.db --before run-1 --after run-2
+```
+
+- **Live collection**: `LiveCollector` in `runner/adapters.py` takes provider functions you supply. It is a dry run unless `allow_live=True`, and the repo ships no provider. Before each call the runner checks that the call's declared maximum cost fits the budget.
+- **LLM judge**: install with `pip install -e ".[judge]"`, then `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. `GROWTH_HARNESS_JUDGE_MODEL` picks the model. The default cap is $0, which blocks every call.
+- **Attribution** reports association, not cause. Read each delta next to the untargeted answers and the noise floor.
+
 Fixtures use the fictional brand Cedar & Steam (`cedarandsteam.example`). They contain no client data.
 
 ## Roadmap

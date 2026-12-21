@@ -21,6 +21,8 @@ class Collector(Protocol):
 class FixtureCollector:
     """Deterministic synthetic collector. Never calls a live engine."""
 
+    max_cost_per_call_usd = 0.002
+
     def __init__(self, canned: dict[str, dict[str, Any]] | None = None, fail_keys: set[str] | None = None):
         self.canned = canned or {}
         self.fail_keys = fail_keys or set()
