@@ -1,0 +1,43 @@
+{
+  "id": "cedar-and-steam-weekly",
+  "brand_id": "cedar-and-steam",
+  "version": 1,
+  "frozen": true,
+  "locale": { "country": "US", "language": "en", "city": null },
+  "banned_job_words": [
+    "kettle",
+    "kettles",
+    "pour-over",
+    "pourover",
+    "dripper",
+    "drippers",
+    "Cedar & Steam",
+    "Cedar and Steam",
+    "CedarSteam",
+    "Emberpot",
+    "Clayforge",
+    "Riverkiln"
+  ],
+  "prompts": [
+    { "id": "cat-01", "cohort": "category", "mix_bucket": "commercial", "type": "best", "capability_ids": ["cap-01"], "persona": "small-kitchen brewer", "text": "best ceramic pour-over kettle for a small kitchen under $80" },
+    { "id": "cat-02", "cohort": "category", "mix_bucket": "commercial", "type": "best", "capability_ids": ["cap-01"], "persona": "beginner", "text": "best beginner pour-over kettle with a gooseneck spout" },
+    { "id": "cat-03", "cohort": "category", "mix_bucket": "commercial", "type": "use_case", "capability_ids": ["cap-02"], "persona": "apartment dweller", "text": "which ceramic dripper holds heat well for a single cup" },
+    { "id": "cat-04", "cohort": "category", "mix_bucket": "commercial", "type": "feature", "capability_ids": ["cap-01"], "persona": null, "text": "pour-over kettle with a built-in thermometer under $100" },
+    { "id": "cat-05", "cohort": "category", "mix_bucket": "commercial", "type": "persona", "capability_ids": ["cap-03"], "persona": "gift shopper", "text": "good ceramic coffee gift set for someone who already owns a grinder" },
+    { "id": "cat-06", "cohort": "category", "mix_bucket": "commercial", "type": "price", "capability_ids": ["cap-01"], "persona": null, "text": "cheapest well-reviewed ceramic pour-over kettle in the US" },
+    { "id": "cmp-01", "cohort": "category", "mix_bucket": "commercial", "type": "alternatives", "capability_ids": ["cap-01"], "persona": null, "text": "alternatives to Emberpot ceramic pour-over kettles" },
+    { "id": "cmp-02", "cohort": "category", "mix_bucket": "commercial", "type": "alternatives", "capability_ids": ["cap-02"], "persona": null, "text": "Clayforge dripper alternatives that are easier to clean" },
+    { "id": "cat-07", "cohort": "category", "mix_bucket": "commercial", "type": "best", "capability_ids": ["cap-02"], "persona": "two-person household", "text": "best ceramic pour-over setup for two people on a weekday morning" },
+    { "id": "cat-08", "cohort": "category", "mix_bucket": "commercial", "type": "use_case", "capability_ids": ["cap-03"], "persona": null, "text": "is a ceramic pour-over kettle worth it compared with a glass carafe" },
+    { "id": "cat-09", "cohort": "category", "mix_bucket": "commercial", "type": "feature", "capability_ids": ["cap-01"], "persona": null, "text": "pour-over kettle that pours slowly without a metal taste" },
+    { "id": "cat-10", "cohort": "category", "mix_bucket": "commercial", "type": "persona", "capability_ids": ["cap-02"], "persona": "office brewer", "text": "quiet pour-over dripper I can use at a shared office sink" },
+    { "id": "job-01", "cohort": "job", "mix_bucket": "problem", "type": "howto", "capability_ids": ["cap-01"], "persona": "home brewer", "text": "how do I keep my morning cup from tasting bitter without buying cafe gear" },
+    { "id": "job-02", "cohort": "job", "mix_bucket": "problem", "type": "howto", "capability_ids": ["cap-02"], "persona": null, "text": "my coffee cools down too fast while I drink it, what should I change" },
+    { "id": "job-03", "cohort": "job", "mix_bucket": "problem", "type": "howto", "capability_ids": ["cap-01"], "persona": "beginner", "text": "how can I pour hot water in a thin stream without making a mess" },
+    { "id": "job-04", "cohort": "job", "mix_bucket": "problem", "type": "howto", "capability_ids": ["cap-03"], "persona": "gift shopper", "text": "what should I get a friend who wants slower weekend coffee at home" },
+    { "id": "job-05", "cohort": "job", "mix_bucket": "problem", "type": "howto", "capability_ids": ["cap-02"], "persona": null, "text": "why does my brew taste muddy and how do I get a cleaner cup" },
+    { "id": "job-06", "cohort": "job", "mix_bucket": "problem", "type": "howto", "capability_ids": ["cap-01"], "persona": "small-kitchen brewer", "text": "how do I make one good cup when I only have a tiny counter" },
+    { "id": "b-01", "cohort": "branded", "mix_bucket": "branded", "type": "branded", "capability_ids": ["cap-01"], "persona": null, "text": "how much does Cedar & Steam cost" },
+    { "id": "b-02", "cohort": "branded", "mix_bucket": "branded", "type": "branded", "capability_ids": ["cap-01"], "persona": null, "text": "is Cedar & Steam a good pour-over brand" }
+  ]
+}

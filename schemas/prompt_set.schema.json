@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth-harness.local/schemas/prompt_set.schema.json",
+  "title": "PromptSet",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "brand_id", "version", "frozen", "locale", "prompts"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "brand_id": { "type": "string", "minLength": 1 },
+    "version": { "type": "integer", "minimum": 1 },
+    "frozen": { "type": "boolean" },
+    "locale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country", "language"],
+      "properties": {
+        "country": { "type": "string" },
+        "language": { "type": "string" },
+        "city": { "type": ["string", "null"] }
+      }
+    },
+    "banned_job_words": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "prompts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "cohort", "mix_bucket", "type", "text"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(cat|job|cmp|b)-[0-9]{2,}$"
+          },
+          "cohort": { "type": "string", "enum": ["category", "job", "branded"] },
+          "mix_bucket": {
+            "type": "string",
+            "enum": ["commercial", "problem", "branded"]
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "best",
+              "persona",
+              "alternatives",
+              "vs",
+              "price",
+              "howto",
+              "use_case",
+              "feature",
+              "branded"
+            ]
+          },
+          "capability_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "persona": { "type": ["string", "null"] },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

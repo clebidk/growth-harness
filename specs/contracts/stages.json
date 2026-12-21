@@ -1,0 +1,336 @@
+{
+  "version": "1.0.0",
+  "loop": ["discover", "ask", "score", "diagnose", "fix", "rerun"],
+  "workflows": ["ai_visibility_loop", "general_search_pages"],
+  "stages": [
+    {
+      "id": "discover",
+      "workflow": "ai_visibility_loop",
+      "name": "Discover",
+      "inputs": [
+        "brand profile",
+        "business playbook",
+        "locale (country, language, city)",
+        "capability list drawn from what the business sells",
+        "job-cohort banned-word list"
+      ],
+      "outputs": [
+        "versioned prompt set with stable ids",
+        "cohort labels (category, job, branded)",
+        "mix buckets (commercial, problem, branded)",
+        "owner-review packet"
+      ],
+      "pass_checks": [
+        "prompt-lint: zero brand or alias mentions in discovery prompts",
+        "prompt-lint: job prompts contain no banned category words",
+        "prompt-lint: mix is about 60% commercial, 30% problem, 10% branded",
+        "every discovery prompt is pinned to at least one capability",
+        "locale is fixed before prompts are written"
+      ],
+      "fail_checks": [
+        "any discovery prompt names the brand",
+        "job prompt contains a banned word",
+        "mix outside configured tolerance",
+        "prompt ids collide or skip the cohort numbering scheme"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Rewrite failing prompts and re-run prompt-lint. Do not collect answers until lint passes."
+      },
+      "human_approval_gates": [
+        "Owner reviews the prompt list before collection.",
+        "Once tracking starts the set is frozen; later edits need a new version and owner approval."
+      ]
+    },
+    {
+      "id": "ask",
+      "workflow": "ai_visibility_loop",
+      "name": "Ask",
+      "inputs": [
+        "frozen prompt set",
+        "business config engine and surface list",
+        "location",
+        "sample counts",
+        "budget caps"
+      ],
+      "outputs": [
+        "one answer row per (run_id, engine, surface, location, prompt_id, sample)",
+        "raw answer text and cited URLs",
+        "per-answer state pending -> collected | failed"
+      ],
+      "pass_checks": [
+        "failure-classify marks timeouts, refusals, captchas, empty, and truncated outputs as failures",
+        "idempotent unique key prevents duplicate answer rows",
+        "consumer_app is used for visibility collection unless the series is labeled api",
+        "budget caps are respected"
+      ],
+      "fail_checks": [
+        "collection failure counted as brand not named",
+        "duplicate answer for the same idempotent key",
+        "engine or surface swapped without breaking the series label"
+      ],
+      "retry": {
+        "allowed": true,
+        "max_attempts_from_config": true,
+        "semantics": "Retry a failed answer up to max_retries. Persistent failures go to the dead-letter list. A single-answer rerun updates the existing row."
+      },
+      "human_approval_gates": [
+        "Ask before any collection that costs money.",
+        "Owner confirms location and engine list before the first baseline run."
+      ]
+    },
+    {
+      "id": "score",
+      "workflow": "ai_visibility_loop",
+      "name": "Score",
+      "inputs": [
+        "collected answers that passed failure-classify",
+        "brand profile",
+        "prompt set (to exclude branded prompts)"
+      ],
+      "outputs": [
+        "per-answer mention, recommendation, and citation labels",
+        "score-tally rates with explicit denominators",
+        "headline-rank eligibility flag"
+      ],
+      "pass_checks": [
+        "mention, recommendation, and citation stored separately",
+        "branded prompts excluded from visibility totals",
+        "collection failures excluded from 'not named' counts",
+        "headline ranks require at least 30 eligible answers"
+      ],
+      "fail_checks": [
+        "a failed collection scored as not named",
+        "branded prompt included in a visibility rate",
+        "headline rank published below the 30-answer floor"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Re-score a single answer in place. Do not invent labels for failed collections."
+      },
+      "human_approval_gates": [
+        "A person reviews recommendation labels when the deterministic scorer and a judge disagree.",
+        "Headline claims stay unpublished until the owner accepts the scoreboard."
+      ]
+    },
+    {
+      "id": "diagnose",
+      "workflow": "ai_visibility_loop",
+      "name": "Diagnose",
+      "inputs": [
+        "scores",
+        "raw answers and cited URLs",
+        "brand facts from the live site",
+        "site-readiness checks when run"
+      ],
+      "outputs": [
+        "numbered facts, each one sentence with counts from the data",
+        "competitor list built from the answers",
+        "wrong-claim list with source pages"
+      ],
+      "pass_checks": [
+        "every fact cites answer ids or a check that was run",
+        "facts are numbered fact-01, fact-02, ...",
+        "same-name companies are not counted as the brand"
+      ],
+      "fail_checks": [
+        "a fact with no evidence pointer",
+        "a competitor admitted with no cited domain and no recurrence"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Add or correct facts. Do not propose fixes in this stage."
+      },
+      "human_approval_gates": [
+        "Owner confirms confused-with companies and seed competitors when a name collision appears."
+      ]
+    },
+    {
+      "id": "fix",
+      "workflow": "ai_visibility_loop",
+      "name": "Fix",
+      "inputs": [
+        "numbered facts",
+        "playbook fix-type order",
+        "existing pages"
+      ],
+      "outputs": [
+        "ranked draft fix list",
+        "outreach drafts",
+        "approval-queue items"
+      ],
+      "pass_checks": [
+        "evidence-check: every fix cites at least one valid fact id",
+        "weekly list has three to seven items unless the audit list is explicitly larger",
+        "outreach is a draft to a neutral publisher"
+      ],
+      "fail_checks": [
+        "a fix with no fact id",
+        "a fix citing an unknown fact id",
+        "any send, post, publish, or merge without approval"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Revise drafts. Rejected items stay in the queue with status rejected."
+      },
+      "human_approval_gates": [
+        "Owner approves the weekly fix list before any work ships.",
+        "Owner approves every outreach draft before send.",
+        "Nothing is published, posted, emailed, or merged automatically."
+      ]
+    },
+    {
+      "id": "rerun",
+      "workflow": "ai_visibility_loop",
+      "name": "Rerun",
+      "inputs": [
+        "same frozen prompt set, engines, surfaces, and location",
+        "paired baseline runs for the noise floor",
+        "shipped log"
+      ],
+      "outputs": [
+        "new run with comparable scores",
+        "noise-floor verdict per metric",
+        "updated weekly report"
+      ],
+      "pass_checks": [
+        "prompt ids and text match the frozen set",
+        "noise-floor computed from two baseline runs collected the same way",
+        "movement inside the noise floor is not reported as movement",
+        "shipped fixes are dated in the shipped log"
+      ],
+      "fail_checks": [
+        "prompt set regenerated on a schedule",
+        "comparison across different engines, surfaces, or locations",
+        "claiming movement inside the noise floor"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Resume from checkpoint. Re-collect only pending or failed answers."
+      },
+      "human_approval_gates": [
+        "Owner accepts the weekly verdict before it is shared outside the working store.",
+        "A surface swap requires owner acknowledgement that the series is broken."
+      ]
+    },
+    {
+      "id": "gsc_baseline",
+      "workflow": "general_search_pages",
+      "name": "Search Console baseline",
+      "inputs": [
+        "Search Console export by query, by page, and by query plus page",
+        "date window"
+      ],
+      "outputs": [
+        "page baselines (clicks, impressions, CTR, average position)",
+        "striking-distance query list"
+      ],
+      "pass_checks": [
+        "every metric comes from Search Console or is marked unknown",
+        "window length is recorded"
+      ],
+      "fail_checks": [
+        "invented volume or difficulty",
+        "branded-only queries treated as opportunities"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Re-export the same window. Do not mix windows in one baseline."
+      },
+      "human_approval_gates": [
+        "Owner confirms the Search Console property and window."
+      ]
+    },
+    {
+      "id": "map_pages",
+      "workflow": "general_search_pages",
+      "name": "Map searches to pages",
+      "inputs": [
+        "striking-distance queries",
+        "live results intent notes",
+        "existing site pages"
+      ],
+      "outputs": [
+        "cluster map with one home per cluster",
+        "cannibalization notes"
+      ],
+      "pass_checks": [
+        "each cluster has one home: existing page, new page, or later",
+        "existing pages checked before a new page is proposed",
+        "general-search keywords stay out of the AI prompt set"
+      ],
+      "fail_checks": [
+        "two pages assigned as owners of the same cluster without a cannibalization decision"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Recluster borderline queries after comparing live results."
+      },
+      "human_approval_gates": [
+        "Owner accepts the page map before any draft rewrite."
+      ]
+    },
+    {
+      "id": "page_change",
+      "workflow": "general_search_pages",
+      "name": "Reviewed page change",
+      "inputs": [
+        "target page",
+        "winning-page notes",
+        "Search Console evidence"
+      ],
+      "outputs": [
+        "before-and-after draft",
+        "previous-version snapshot for rollback",
+        "approval-queue item of kind page_change"
+      ],
+      "pass_checks": [
+        "previous version stored before the draft is queued",
+        "each change cites query, Search Console numbers, or winning pages",
+        "approval status starts as draft or pending_approval"
+      ],
+      "fail_checks": [
+        "publish, merge, or live edit without approval",
+        "missing rollback snapshot"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "Revise the draft. Rollback restores the snapshot into a new draft; it does not publish."
+      },
+      "human_approval_gates": [
+        "Owner reviews the before-and-after.",
+        "On a GitHub-managed site, shipping is a pull request the owner merges.",
+        "Nothing is published automatically."
+      ]
+    },
+    {
+      "id": "page_measure",
+      "workflow": "general_search_pages",
+      "name": "Measure the page afterward",
+      "inputs": [
+        "ship date",
+        "baseline window",
+        "Search Console numbers 2 to 4 weeks later"
+      ],
+      "outputs": [
+        "moved / flat / lost-ground verdict",
+        "items for the weekly fix list"
+      ],
+      "pass_checks": [
+        "comparison uses the same window length",
+        "a single-day position check is not treated as a result"
+      ],
+      "fail_checks": [
+        "promised rank",
+        "refresh of a page that is holding steady"
+      ],
+      "retry": {
+        "allowed": true,
+        "semantics": "If the page lost ground, compare against the saved previous version before drafting another change."
+      },
+      "human_approval_gates": [
+        "Owner accepts the verdict before a refresh draft is queued."
+      ]
+    }
+  ]
+}

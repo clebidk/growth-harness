@@ -1,0 +1,13 @@
+[
+  {
+    "id": "fix-01",
+    "run_id": "run-baseline-a",
+    "rank": 1,
+    "action": "Publish a buyer-question page answering best ceramic pour-over kettle for a small kitchen under $80, with price as text.",
+    "type": "new_page",
+    "fact_ids": ["fact-01", "fact-02"],
+    "answer_ids": ["ans-001"],
+    "status": "draft",
+    "who_wins": "Emberpot, cited from emberpot.example buying guides"
+  }
+]

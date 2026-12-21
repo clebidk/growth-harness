@@ -4,7 +4,7 @@ A living, theory-first skeleton for helping product, service, and software busin
 
 The goal is simple: help small businesses and startups get found and recommended more often, when buyers search Google and when they ask ChatGPT, Perplexity, Gemini, Claude, Copilot, or Grok what to buy, who to hire, or which tool to use. More of the right recommendations means more leads, more business, and a wider spread of the brand.
 
-**Status: theory skeleton.** This repo records the method, the decision rules, and the templates. It does not ship execution code yet. See the [roadmap](#roadmap).
+**Status: execution foundation.** The method, playbooks, and templates remain the source of truth. This release adds stage contracts, a SQLite run store, deterministic validators, a golden eval suite, and a draft-only weekly runner. See the [roadmap](#roadmap) and [quickstart](#quickstart).
 
 ## What the harness covers
 
@@ -30,6 +30,11 @@ templates/         blank worksheets for real runs later
   buyer-prompt-audit.md
   weekly-fix-list.md
   search-opportunity-map.md
+specs/             stage contracts and the reconciled engine catalog
+schemas/           JSON Schemas for brand, prompts, runs, answers, scores, facts, fixes, approvals
+src/growth_harness Python library and CLI
+evals/golden/      public-safe synthetic answers with reference labels
+fixtures/          synthetic Cedar & Steam examples (not a real brand)
 ```
 
 The loop the harness is built around:
@@ -48,15 +53,40 @@ The loop the harness is built around:
 - Improving pages for Google search: read [frameworks/general-search-pages.md](frameworks/general-search-pages.md), then copy [templates/search-opportunity-map.md](templates/search-opportunity-map.md).
 - Working with a specific kind of business: open the matching file in [playbooks/](playbooks/).
 - Running a client audit later: copy [templates/buyer-prompt-audit.md](templates/buyer-prompt-audit.md), then [templates/weekly-fix-list.md](templates/weekly-fix-list.md).
+- Running the validators or weekly dry run: follow [quickstart](#quickstart) and [SKILL.md](SKILL.md).
+
+## Quickstart
+
+Python 3.11+ is required.
+
+```bash
+python3 -m pip install -e ".[dev]"
+pytest
+growth-harness schema-check
+growth-harness contracts-check
+growth-harness prompt-lint fixtures/synthetic/cedar-and-steam/prompt_set.v1.json \
+  --brand fixtures/synthetic/cedar-and-steam/brand.json
+growth-harness evals
+growth-harness weekly --db /tmp/cedar.db \
+  --config fixtures/synthetic/cedar-and-steam/business_config.json \
+  --brand fixtures/synthetic/cedar-and-steam/brand.json \
+  --prompt-set fixtures/synthetic/cedar-and-steam/prompt_set.v1.json
+```
+
+The weekly command uses a synthetic fixture collector. It does not call live engines, send outreach, or publish pages. Stage contracts: [specs/stage-contracts.md](specs/stage-contracts.md). Agent entry point: [SKILL.md](SKILL.md).
+
+Fixtures use the fictional brand Cedar & Steam (`cedarandsteam.example`). They contain no client data.
 
 ## Roadmap
 
 | Phase | What | Status |
 |---|---|---|
-| 1. Theory skeleton | Method write-ups, business-type playbooks, blank templates | This release |
+| 1. Theory skeleton | Method write-ups, business-type playbooks, blank templates | Done |
 | 2. First manual runs | Fill the templates by hand for real businesses; refine the playbooks from what the runs show | Planned |
-| 3. Execution helpers | Prompt-set checks, answer scoring sheets, site-readiness checks, rerun comparison | Planned |
-| 4. Weekly automation | Scheduled reruns of the frozen prompt set, history, and a generated weekly fix list | Planned |
+| 3. Stage contracts | Formal Discover / Ask / Score / Diagnose / Fix / Rerun and general-search contracts | Done |
+| 4. Structured state and validators | JSON Schemas, SQLite store, prompt-lint, failure-classify, evidence-check, score-tally, noise-floor | Done |
+| 5. Golden evals and CI | Synthetic golden set, calibrated baseline scorer, LLM-judge interface, GitHub Actions | Done |
+| 6. Weekly automation | Checkpointed runner, observability, draft-only approval queue, SKILL.md | Done |
 
 ## Sources and attribution
 
