@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth-harness.local/schemas/business_config.schema.json",
+  "title": "BusinessConfig",
+  "description": "Multi-tenant weekly-run configuration. Engine and surface ids reconcile OpenAEO and AEO Scout.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "business_id",
+    "brand_id",
+    "playbook",
+    "locale",
+    "engines",
+    "prompt_set_id",
+    "budgets"
+  ],
+  "properties": {
+    "business_id": { "type": "string", "minLength": 1 },
+    "brand_id": { "type": "string", "minLength": 1 },
+    "playbook": {
+      "type": "string",
+      "enum": ["product-dtc", "service-local", "software-saas"]
+    },
+    "locale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country", "language", "location_label"],
+      "properties": {
+        "country": { "type": "string" },
+        "language": { "type": "string" },
+        "city": { "type": ["string", "null"] },
+        "location_label": { "type": "string" }
+      }
+    },
+    "engines": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["engine", "surface"],
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "chatgpt",
+              "perplexity",
+              "gemini",
+              "claude",
+              "copilot",
+              "grok",
+              "google"
+            ]
+          },
+          "surface": {
+            "type": "string",
+            "enum": [
+              "consumer_app",
+              "api",
+              "ai_mode",
+              "ai_overviews",
+              "organic"
+            ]
+          }
+        }
+      }
+    },
+    "prompt_set_id": { "type": "string" },
+    "prompt_set_version": { "type": "integer", "minimum": 1 },
+    "samples_close_to_buying": { "type": "integer", "minimum": 1 },
+    "max_retries": { "type": "integer", "minimum": 0 },
+    "budgets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_tokens", "max_cost_usd", "max_latency_ms_per_answer"],
+      "properties": {
+        "max_tokens": { "type": "integer", "minimum": 1 },
+        "max_cost_usd": { "type": "number", "minimum": 0 },
+        "max_latency_ms_per_answer": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

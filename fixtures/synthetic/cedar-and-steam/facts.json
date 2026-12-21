@@ -1,0 +1,20 @@
+[
+  {
+    "id": "fact-01",
+    "run_id": "run-baseline-a",
+    "number": 1,
+    "text": "Cedar & Steam was recommended in 0 of 4 eligible fixture answers on ChatGPT.",
+    "answer_ids": ["ans-001", "ans-002"],
+    "prompt_ids": ["cat-01", "cmp-01"],
+    "engine": "chatgpt"
+  },
+  {
+    "id": "fact-02",
+    "run_id": "run-baseline-a",
+    "number": 2,
+    "text": "Emberpot was recommended in 3 of 4 eligible fixture answers.",
+    "answer_ids": ["ans-001", "ans-003"],
+    "prompt_ids": ["cat-01", "cat-02"],
+    "engine": "chatgpt"
+  }
+]
