@@ -143,3 +143,16 @@ def test_shipped_log_requires_approval(tmp_path, facts, fixes):
     trail = audit_trail(store, "run-baseline-a")
     assert trail[0]["fact_ids"] == ["fact-01", "fact-02"]
     store.close()
+
+
+def test_execute_does_not_reload_every_answer_per_answer(tmp_path, brand, prompt_set, config):
+    store = Store(tmp_path / "scale.db")
+    runner = WeeklyRunner(store, FixtureCollector(), brand=brand, prompt_set=prompt_set, config=config)
+    run = runner.start_run("run-scale")
+    loads = []
+    original = store.list_answers
+    store.list_answers = lambda run_id: loads.append(run_id) or original(run_id)
+    finished = runner.execute(run["id"])
+    assert len(loads) <= 2
+    assert finished["checkpoint"]["completed"] == 20 * 2
+    store.close()
