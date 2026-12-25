@@ -10,6 +10,7 @@ import re
 import urllib.error
 import urllib.request
 import urllib.robotparser
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable
@@ -174,8 +175,11 @@ def check_site(base_url: str, fetch: Fetch, page_paths: tuple[str, ...] = ("/",)
 
     errors: list[str] = []
     bodies: dict[str, str | None] = {}
-    for path in ("/robots.txt", "/llms.txt", *page_paths):
-        bodies[path], error = get(path)
+    paths = ("/robots.txt", "/llms.txt", *page_paths)
+    with ThreadPoolExecutor(max_workers=8) as pool:  # results come back in path order
+        fetched = list(pool.map(get, paths))
+    for path, (body, error) in zip(paths, fetched):
+        bodies[path] = body
         if error:
             errors.append(error)
     return {
