@@ -27,6 +27,15 @@ class BudgetExhausted(Exception):
     """The next collector call could exceed the run budget."""
 
 
+_OVER_CAP = "timeout: latency "
+
+
+def _slow_but_complete(answer: dict[str, Any]) -> bool:
+    """A sound answer that only missed the latency cap. It is paid for, so do not buy it again."""
+    error = str(answer.get("collection_error") or "")
+    return error.startswith(_OVER_CAP) and not classify_answer(answer.get("raw_text"))["is_failure"]
+
+
 def _reserve(collector: Any) -> float:
     return float(getattr(collector, "max_cost_per_call_usd", 0.0))
 
@@ -99,7 +108,9 @@ class WeeklyRunner:
         for answer in self.store.list_answers(run_id):
             if answer["state"] == "scored":
                 continue
-            if answer["state"] == "failed" and int(answer.get("retry_count") or 0) > max_retries:
+            if answer["state"] == "failed" and (
+                int(answer.get("retry_count") or 0) > max_retries or _slow_but_complete(answer)
+            ):
                 continue
             if answer["state"] in {"pending", "failed", "collected"}:
                 if answer["state"] != "collected":
@@ -244,7 +255,7 @@ class WeeklyRunner:
             latency = int(result.get("latency_ms") or 0)
             error = result.get("collection_error")
             if latency > latency_cap and not error:
-                error = f"timeout: latency {latency}ms exceeded cap {latency_cap}ms"
+                error = f"{_OVER_CAP}{latency}ms exceeded cap {latency_cap}ms"
             classification = classify_answer(result.get("raw_text"), collector_error=error)
             answer["raw_text"] = result.get("raw_text")
             answer["cited_urls"] = list(result.get("cited_urls") or [])
@@ -256,7 +267,7 @@ class WeeklyRunner:
                 answer["failure_class"] = classification["failure_class"]
                 answer["state"] = "failed"
                 stored = self.store.put_answer(answer)
-                if attempts > max_retries:
+                if attempts > max_retries or _slow_but_complete(answer):
                     self.store.put_dead_letter(
                         {
                             "id": f"dl-{stored['id']}",
