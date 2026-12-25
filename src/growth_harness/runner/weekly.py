@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from typing import Any, Callable
 
@@ -42,6 +43,7 @@ class WeeklyRunner:
         config: dict[str, Any],
         scorer: Callable[..., dict[str, Any]] = score_answer,
         sleep: Callable[[float], None] = time.sleep,
+        concurrency: int = 1,
     ):
         self.store = store
         self.collector = collector
@@ -51,6 +53,8 @@ class WeeklyRunner:
         self.prompts = {prompt["id"]: prompt for prompt in prompt_set["prompts"]}
         self.scorer = scorer
         self.sleep = sleep
+        # Above 1, collector.collect runs on worker threads and must be thread-safe.
+        self.concurrency = concurrency
 
     def start_run(self, run_id: str | None = None, kind: str = "weekly") -> dict[str, Any]:
         lint = lint_prompt_set(self.prompt_set, self.brand)
@@ -96,12 +100,20 @@ class WeeklyRunner:
         max_retries = int(self.config.get("max_retries") or 0)
         latency_cap = int(self.config["budgets"]["max_latency_ms_per_answer"])
 
-        for answer in self.store.list_answers(run_id):
+        answers = self.store.list_answers(run_id)
+        fetched: set[str] = set()  # first attempt already made by a concurrent window
+        for index, answer in enumerate(answers):
             if answer["state"] == "scored":
                 continue
-            if answer["state"] == "failed" and int(answer.get("retry_count") or 0) > max_retries:
+            if self.concurrency > 1 and answer["id"] not in fetched:
+                try:
+                    fetched |= self._collect_window(answers[index:], max_retries, latency_cap, trace)
+                except BudgetExhausted:
+                    pass  # the serial path below raises it again and pauses the run
+            exhausted = answer["state"] == "failed" and int(answer.get("retry_count") or 0) > max_retries
+            if exhausted and answer["id"] not in fetched:
                 continue
-            if answer["state"] in {"pending", "failed", "collected"}:
+            if not exhausted and answer["state"] in {"pending", "failed", "collected"}:
                 if answer["state"] != "collected":
                     try:
                         answer = self._collect_one(answer, max_retries, latency_cap, trace)
@@ -214,68 +226,115 @@ class WeeklyRunner:
         latency_cap: int,
         trace: dict[str, Any],
     ) -> dict[str, Any]:
-        prompt = self.prompts[answer["prompt_id"]]
-        attempts = int(answer.get("retry_count") or 0)
         while True:
             self._check_budget_before_call(answer["run_id"])
-            try:
-                result = self.collector.collect(
-                    prompt=prompt,
-                    engine=answer["engine"],
-                    surface=answer["surface"],
-                    location=answer["location"],
-                    sample=answer["sample"],
-                )
-            except Exception as exc:  # a broken adapter is a failure record, not a crash
-                result = {
-                    "raw_text": None,
-                    "collection_error": f"collector error: {type(exc).__name__}: {exc}",
-                    # Unknown whether the call billed, so charge the declared maximum.
-                    "cost_usd": _reserve(self.collector),
-                }
-            add_cost(
-                trace,
-                tokens=int(result.get("tokens") or 0),
-                cost_usd=float(result.get("cost_usd") or 0.0),
-                event=f"collect {_key(answer)}",
+            stored = self._record(answer, self._call(answer), max_retries, latency_cap, trace)
+            if stored["state"] == "collected" or stored["retry_count"] > max_retries:
+                return stored
+            backoff = float(getattr(self.collector, "backoff_s", 0.0))
+            if backoff:
+                self.sleep(min(backoff * 2 ** (stored["retry_count"] - 1), 30.0))
+
+    def _call(self, answer: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self.collector.collect(
+                prompt=self.prompts[answer["prompt_id"]],
+                engine=answer["engine"],
+                surface=answer["surface"],
+                location=answer["location"],
+                sample=answer["sample"],
             )
-            # Persist now so the budget check sees spend from the run in progress.
-            self.store.put_trace(trace)
-            latency = int(result.get("latency_ms") or 0)
-            error = result.get("collection_error")
-            if latency > latency_cap and not error:
-                error = f"timeout: latency {latency}ms exceeded cap {latency_cap}ms"
-            classification = classify_answer(result.get("raw_text"), collector_error=error)
-            answer["raw_text"] = result.get("raw_text")
-            answer["cited_urls"] = list(result.get("cited_urls") or [])
-            answer["collected_at"] = _now()
-            answer["collection_error"] = error
-            if classification["is_failure"]:
-                attempts += 1
-                answer["retry_count"] = attempts
-                answer["failure_class"] = classification["failure_class"]
-                answer["state"] = "failed"
-                stored = self.store.put_answer(answer)
-                if attempts > max_retries:
-                    self.store.put_dead_letter(
-                        {
-                            "id": f"dl-{stored['id']}",
-                            "run_id": stored["run_id"],
-                            "answer_id": stored["id"],
-                            "failure_class": classification["failure_class"],
-                            "retry_count": attempts,
-                            "key": _key(stored),
-                        }
-                    )
-                    return stored
-                backoff = float(getattr(self.collector, "backoff_s", 0.0))
-                if backoff:
-                    self.sleep(min(backoff * 2 ** (attempts - 1), 30.0))
-                continue
+        except Exception as exc:  # a broken adapter is a failure record, not a crash
+            return {
+                "raw_text": None,
+                "collection_error": f"collector error: {type(exc).__name__}: {exc}",
+                # Unknown whether the call billed, so charge the declared maximum.
+                "cost_usd": _reserve(self.collector),
+            }
+
+    def _record(
+        self,
+        answer: dict[str, Any],
+        result: dict[str, Any],
+        max_retries: int,
+        latency_cap: int,
+        trace: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Account for one call and store its outcome."""
+        add_cost(
+            trace,
+            tokens=int(result.get("tokens") or 0),
+            cost_usd=float(result.get("cost_usd") or 0.0),
+            event=f"collect {_key(answer)}",
+        )
+        # Persist now so the budget check sees spend from the run in progress.
+        self.store.put_trace(trace)
+        latency = int(result.get("latency_ms") or 0)
+        error = result.get("collection_error")
+        if latency > latency_cap and not error:
+            error = f"timeout: latency {latency}ms exceeded cap {latency_cap}ms"
+        classification = classify_answer(result.get("raw_text"), collector_error=error)
+        answer["raw_text"] = result.get("raw_text")
+        answer["cited_urls"] = list(result.get("cited_urls") or [])
+        answer["collected_at"] = _now()
+        answer["collection_error"] = error
+        attempts = int(answer.get("retry_count") or 0)
+        if not classification["is_failure"]:
             answer["retry_count"] = attempts
             answer["failure_class"] = None
             answer["state"] = "collected"
             return self.store.put_answer(answer)
+        attempts += 1
+        answer["retry_count"] = attempts
+        answer["failure_class"] = classification["failure_class"]
+        answer["state"] = "failed"
+        stored = self.store.put_answer(answer)
+        if attempts > max_retries:
+            self.store.put_dead_letter(
+                {
+                    "id": f"dl-{stored['id']}",
+                    "run_id": stored["run_id"],
+                    "answer_id": stored["id"],
+                    "failure_class": classification["failure_class"],
+                    "retry_count": attempts,
+                    "key": _key(stored),
+                }
+            )
+        return stored
+
+    def _collect_window(
+        self,
+        answers: list[dict[str, Any]],
+        max_retries: int,
+        latency_cap: int,
+        trace: dict[str, Any],
+    ) -> set[str]:
+        """Make the next attempt for up to `concurrency` answers in parallel.
+
+        Only the collector runs on worker threads. Each result is stored as it
+        arrives. The window is capped at what the cost budget can reserve, so
+        calls in flight cannot overshoot it; retries stay serial.
+        """
+        reserve = _reserve(self.collector)
+        if reserve <= 0:  # nothing to reserve against: stay serial
+            return set()
+        run_id = answers[0]["run_id"]
+        self._check_budget_before_call(run_id)
+        spent = sum(float(t.get("cost_usd") or 0.0) for t in self.store.list_traces(run_id))
+        affordable = int((self.config["budgets"]["max_cost_usd"] - spent + 1e-9) / reserve)
+        window = [
+            a
+            for a in answers
+            if a["state"] == "pending"
+            or (a["state"] == "failed" and int(a.get("retry_count") or 0) <= max_retries)
+        ][: max(min(self.concurrency, affordable), 0)]
+        if not window:
+            return set()
+        with ThreadPoolExecutor(max_workers=len(window)) as pool:
+            futures = {pool.submit(self._call, a): a for a in window}
+            for future in as_completed(futures):
+                self._record(futures[future], future.result(), max_retries, latency_cap, trace)
+        return {a["id"] for a in window}
 
     def _check_budget_before_call(self, run_id: str) -> None:
         budgets = self.config["budgets"]
