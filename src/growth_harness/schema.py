@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -37,7 +38,15 @@ def load_schema(name: str) -> dict[str, Any]:
 
 
 def validator_for(name: str) -> Draft202012Validator:
-    schema = load_schema(name)
+    if name not in SCHEMA_FILES:
+        raise KeyError(f"Unknown schema: {name}")
+    return _build_validator(schemas_dir() / SCHEMA_FILES[name])
+
+
+@lru_cache(maxsize=None)
+def _build_validator(path: Path) -> Draft202012Validator:
+    # check_schema is far slower than validation itself, so do it once per file.
+    schema = load_json(path)
     Draft202012Validator.check_schema(schema)
     return Draft202012Validator(schema)
 
