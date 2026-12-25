@@ -1,4 +1,6 @@
 import json
+import threading
+import time
 
 from growth_harness.cli import main
 from growth_harness.paths import fixtures_dir
@@ -124,3 +126,26 @@ def test_weekly_cli_replays_an_answers_file(tmp_path, prompt_set):
 def test_page_title_ignores_svg_titles():
     page = check_page("<title>Kettles</title><body><svg><title>Visa</title></svg></body>")
     assert page["title"] == "Kettles"
+
+
+def test_site_check_fetches_in_parallel_and_keeps_order():
+    lock = threading.Lock()
+    active, peak = 0, 0
+
+    def fetch(url):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.02)
+        with lock:
+            active -= 1
+        if url.endswith(("/p2", "/p5")):
+            raise ConnectionError("dropped")
+        return 200, f"<title>{url}</title>"
+
+    paths = tuple(f"/p{i}" for i in range(20))
+    report = check_site("https://x.example", fetch, paths)
+    assert 1 < peak <= 8
+    assert list(report["pages"]) == [p for p in paths if p not in ("/p2", "/p5")]
+    assert [e.split(":")[0] for e in report["errors"]] == ["/p2", "/p5"]
