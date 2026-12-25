@@ -311,4 +311,9 @@ def _key(answer: dict[str, Any]) -> str:
 
 
 def _completed_count(store: Store, run_id: str) -> int:
-    return sum(1 for answer in store.list_answers(run_id) if answer["state"] in {"scored", "failed"})
+    # Count on the state column: loading every payload here made a run quadratic.
+    row = store.conn.execute(
+        "SELECT COUNT(*) FROM answers WHERE run_id = ? AND state IN ('scored', 'failed')",
+        (run_id,),
+    ).fetchone()
+    return int(row[0])
