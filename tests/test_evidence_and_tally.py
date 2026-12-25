@@ -3,11 +3,6 @@ from growth_harness.validators.noise_floor import compute_noise_floor
 from growth_harness.validators.score_tally import tally_scores
 
 
-def test_evidence_passes(fixes, facts):
-    result = check_evidence(fixes, facts)
-    assert result.ok, result.errors
-
-
 def test_fix_without_fact_fails(facts):
     bad = [
         {

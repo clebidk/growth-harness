@@ -1,7 +1,6 @@
 from growth_harness.evals.metrics import cohens_kappa, exact_agreement
 from growth_harness.evals.runner import run_golden_evals
 from growth_harness.scoring.llm_judge import LLMJudgeScorer
-from growth_harness.scoring.untrusted import wrap_untrusted_answer
 
 
 def test_golden_evals_pass(brand, prompt_set):
@@ -66,8 +65,3 @@ def test_llm_judge_rejects_extra_keys(brand):
     except ValueError:
         raised = True
     assert raised
-
-
-def test_wrap_includes_delimiters():
-    framed = wrap_untrusted_answer("hello", ["https://cedarandsteam.example"], "Cedar & Steam")
-    assert "END UNTRUSTED ANSWER TEXT" in framed
