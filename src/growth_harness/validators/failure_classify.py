@@ -44,6 +44,8 @@ ERROR_PATTERNS = [
     r"network error",
     r"\[collection error",
 ]
+# An error page is short. A long answer that says "60-minute timeout" is about the product.
+ERROR_PAGE_MAX_CHARS = 400
 TRUNCATION_MARKERS = [
     r"\[truncated\]",
     r"\[cut off\]",
@@ -71,13 +73,14 @@ def classify_answer(
     raw = str(text)
     folded = raw.casefold()
 
-    if _matches(folded, TIMEOUT_PATTERNS):
+    short = len(raw) <= ERROR_PAGE_MAX_CHARS
+    if short and _matches(folded, TIMEOUT_PATTERNS):
         return _fail("timeout", "timeout language in output")
-    if _matches(folded, CAPTCHA_PATTERNS):
+    if short and _matches(folded, CAPTCHA_PATTERNS):
         return _fail("captcha", "captcha or bot-check language in output")
     if _matches(folded, REFUSAL_PATTERNS):
         return _fail("refusal", "refusal language in output")
-    if _matches(folded, ERROR_PATTERNS):
+    if short and _matches(folded, ERROR_PATTERNS):
         return _fail("error", "error or login language in output")
     if _is_truncated(raw):
         return _fail("truncated", "truncated or cut-off output")

@@ -5,6 +5,10 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 
+class CollectionStopped(Exception):
+    """No answer can be collected until a person fixes something, such as a key or a balance."""
+
+
 class Collector(Protocol):
     def collect(
         self,
@@ -15,7 +19,7 @@ class Collector(Protocol):
         location: str,
         sample: int,
     ) -> dict[str, Any]:
-        """Return raw_text, cited_urls, optional collection_error, tokens, cost_usd, latency_ms."""
+        """Return raw_text, cited_urls, optional collection_error, tokens, cost_usd, latency_ms, model."""
 
 
 class FixtureCollector:

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Answer sheet</title>
+<style>
+:root { color-scheme: light dark; --line: light-dark(#d5d8dc, #3b4047); --soft: light-dark(#f4f5f6, #24282d);
+  --accent: light-dark(#0b5cad, #7db8f5); --on-accent: light-dark(#fff, #10151b); --bad: light-dark(#a8261c, #ff9d94);
+  --muted: light-dark(#59616b, #a4adb8); }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: light-dark(#fff, #181b1f); color: light-dark(#1b1f24, #e8eaed); }
+.wrap { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; }
+nav { border-right: 1px solid var(--line); padding: 16px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
+main { padding: 24px; max-width: 820px; width: 100%; }
+h1 { font-size: 20px; margin: 0; } h2 { font-size: 14px; margin: 20px 0 4px; }
+.question { font-size: 24px; font-weight: 600; margin: 4px 0 16px; text-wrap: balance; }
+.muted { color: var(--muted); font-size: 14px; } .bad { color: var(--bad); }
+button { font: inherit; padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--soft); color: inherit; cursor: pointer; }
+button.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+button.item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 6px; font-size: 14px; }
+button.item[aria-current=true] { background: var(--soft); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label { display: block; font-weight: 600; margin: 18px 0 4px; } label.check { font-weight: 400; margin: 8px 0; }
+textarea, input[type=text], select { font: inherit; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+#answer { height: 200px; } #sources { height: 64px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 16px 0; }
+#links { font-size: 14px; margin: 8px 0; padding-left: 20px; overflow-wrap: anywhere; }
+progress { width: 100%; accent-color: var(--accent); }
+@media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } nav { position: static; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Questions">
+  <h1 id="title"></h1>
+  <p class="muted" id="count"></p>
+  <progress id="bar" aria-label="Answers saved"></progress>
+  <div class="row"><button id="download">Download answers</button><button id="load">Load a file</button></div>
+  <input type="file" id="file" accept=".json" hidden>
+  <div id="list"></div>
+</nav>
+<main>
+  <p class="muted" id="where"></p>
+  <p class="question" id="question"></p>
+  <p id="how"></p>
+  <label for="model">Model and plan the app shows, such as “Free, signed out”</label>
+  <input type="text" id="model" autocomplete="off">
+  <div class="row"><button class="main" id="open"></button></div>
+  <label for="answer">1. Answer: use the app’s own Copy button, then paste here</label>
+  <textarea id="answer"></textarea>
+  <label for="sources">2. Sources: open the answer’s source list, select it, copy, and paste here</label>
+  <textarea id="sources"></textarea>
+  <ul id="links"></ul>
+  <button id="clear">Clear sources</button>
+  <label class="check"><input type="checkbox" id="none"> The app showed no sources</label>
+  <label for="failed">Could not get an answer?</label>
+  <select id="failed">
+    <option value="">I have an answer</option>
+    <option value="error shown in the app">The app showed an error</option>
+    <option value="refused to answer">The app refused to answer</option>
+    <option value="captcha blocked the question">The app asked for a human check I could not pass</option>
+  </select>
+  <p class="bad" id="problem" role="alert"></p>
+  <div class="row"><button class="main" id="save">Save, then open the next one</button><button id="saveonly">Save only</button></div>
+  <p class="muted">Command or Control + Enter also saves and opens the next one. If an app reaches its limit, pick another app on the left and come back later. Everything is kept in this browser; download the file when you finish or before you switch computers.</p>
+</main>
+</div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const sheet = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const tasks = sheet.engines.flatMap(e => sheet.questions.map(q => ({ engine: e, question: q, key: e.engine + "|" + q.id })));
+const storeKey = "answer-sheet|" + [sheet.business_id, sheet.prompt_set_id, sheet.prompt_set_version, sheet.label].join("|");
+let state = { answers: {}, models: {} }, current = 0, links = [], answerLinks = [];
+try { state = JSON.parse(localStorage.getItem(storeKey)) || state; } catch { /* start empty */ }
+
+function keep() {
+  try { localStorage.setItem(storeKey, JSON.stringify(state)); return true; }
+  catch { $("problem").textContent = "This browser could not store the answer. Download the file now."; return false; }
+}
+function cleanLink(raw, own) {
+  let url;
+  try { url = new URL(raw); } catch { return null; }
+  if (/(^|\.)google\.com$/.test(url.hostname) && url.pathname === "/url") {
+    try { url = new URL(url.searchParams.get("q") || url.searchParams.get("url")); } catch { return null; }
+  }
+  if (!/^https?:$/.test(url.protocol)) return null;
+  return own.some(host => url.hostname === host || url.hostname.endsWith("." + host)) ? null : url.href;
+}
+function pastedLinks(event) {
+  const page = new DOMParser().parseFromString(event.clipboardData.getData("text/html"), "text/html");
+  const typed = event.clipboardData.getData("text/plain").match(/https?:\/\/[^\s<>"')\]]+/g) || [];
+  const found = [...page.querySelectorAll("a[href]")].map(a => a.getAttribute("href")).concat(typed);
+  return [...new Set(found.map(raw => cleanLink(raw, tasks[current].engine.own_hosts)).filter(Boolean))];
+}
+function showLinks() {
+  $("links").replaceChildren(...[...new Set([...answerLinks, ...links])].map(url => {
+    const item = document.createElement("li"); item.textContent = url; return item;
+  }));
+}
+function show(index) {
+  current = index;
+  const { engine, question, key } = tasks[index], saved = state.answers[key];
+  $("where").textContent = `${engine.label}, question ${sheet.questions.indexOf(question) + 1} of ${sheet.questions.length}`;
+  $("question").textContent = question.text;
+  $("how").textContent = engine.how;
+  $("open").textContent = `Copy the question and open ${engine.label}`;
+  $("model").value = saved?.model ?? state.models[engine.engine] ?? "";
+  $("answer").value = saved?.raw_text || "";
+  $("sources").value = "";
+  links = [...(saved?.cited_urls || [])]; answerLinks = [];
+  $("none").checked = Boolean(saved && !saved.collection_error && !links.length);
+  $("failed").value = saved?.collection_error || "";
+  $("problem").textContent = "";
+  showLinks(); showList();
+}
+function showList() {
+  const done = tasks.filter(t => state.answers[t.key]).length;
+  $("title").textContent = `${sheet.name}, ${sheet.label}`;
+  $("count").textContent = `${done} of ${tasks.length} saved`;
+  $("bar").max = tasks.length; $("bar").value = done;
+  $("list").replaceChildren(...sheet.engines.flatMap(engine => {
+    const mine = tasks.filter(t => t.engine === engine), head = document.createElement("h2");
+    head.textContent = `${engine.label} (${mine.filter(t => state.answers[t.key]).length} of ${mine.length})`;
+    return [head, ...mine.map(t => {
+      const button = document.createElement("button"), saved = state.answers[t.key];
+      button.className = "item";
+      button.textContent = `${saved ? (saved.collection_error ? "✕" : "✓") : "○"} ${t.question.text}`;
+      button.setAttribute("aria-label", `${t.question.text}, ${saved ? (saved.collection_error ? "no answer" : "saved") : "to do"}`);
+      button.setAttribute("aria-current", t === tasks[current]);
+      button.onclick = () => { if (safeToLeave()) show(tasks.indexOf(t)); };
+      return button;
+    })];
+  }));
+}
+function safeToLeave() {
+  const saved = state.answers[tasks[current].key];
+  if ($("answer").value.trim() === (saved?.raw_text || "")) return true;
+  $("problem").textContent = "Save this answer first, or clear the answer box.";
+  return !$("answer").value.trim();
+}
+function save() {
+  const { engine, question, key } = tasks[current], text = $("answer").value.trim(), error = $("failed").value;
+  const cited = [...new Set([...answerLinks, ...links])], model = $("model").value.trim();
+  const problem = message => { $("problem").textContent = message; return false; };
+  if (!model) return problem("Say which model and plan the app shows. It is kept for the next question.");
+  if (!error) {
+    if (text.length < 40) return problem("The answer is missing or too short. Paste the whole answer.");
+    if (text === question.text) return problem("That is the question, not the answer.");
+    const twin = tasks.find(t => t.key !== key && state.answers[t.key]?.raw_text === text);
+    if (twin) return problem(`This is the same text as “${twin.question.text}” on ${twin.engine.label}. Copy the new answer.`);
+    if (!cited.length && !$("none").checked) return problem("Paste the sources, or tick that the app showed none.");
+    if (cited.length && $("none").checked) return problem("There are sources, so untick “no sources”.");
+  }
+  state.models[engine.engine] = model;
+  state.answers[key] = {
+    engine: engine.engine, surface: "consumer_app", prompt_id: question.id, question: question.text, sample: 1,
+    raw_text: error ? null : text, cited_urls: error ? [] : cited, collection_error: error || null,
+    model, collected_at: new Date().toISOString().replace(/\.\d+Z$/, "+00:00"), collected_by: "hand",
+  };
+  const kept = keep();
+  showList();
+  return kept;
+}
+function openApp() {
+  const { engine, question } = tasks[current];
+  navigator.clipboard.writeText(question.text).catch(() => {
+    $("problem").textContent = "The question could not be copied. Select it above and copy it yourself.";
+  });
+  window.open(engine.url, "_blank", "noopener");
+}
+function saveAndNext() {
+  if (!save()) return;
+  const order = [...tasks.keys()].slice(current + 1).concat([...tasks.keys()].slice(0, current));
+  const next = order.find(i => !state.answers[tasks[i].key]);
+  if (next === undefined) { show(current); $("problem").textContent = "All answers are saved. Download the file."; return; }
+  const sameApp = tasks[next].engine === tasks[current].engine;
+  show(next);
+  if (sameApp) openApp(); // a new app needs its setup note read first
+  window.scrollTo(0, 0);
+}
+$("answer").addEventListener("paste", event => { answerLinks = pastedLinks(event); showLinks(); });
+$("sources").addEventListener("paste", event => { links = [...new Set([...links, ...pastedLinks(event)])]; showLinks(); });
+$("clear").onclick = () => { links = []; answerLinks = []; $("sources").value = ""; showLinks(); };
+$("open").onclick = openApp;
+$("save").onclick = saveAndNext;
+$("saveonly").onclick = save;
+document.addEventListener("keydown", event => {
+  if ((event.metaKey || event.ctrlKey) && event.key === "Enter") { event.preventDefault(); saveAndNext(); }
+});
+$("download").onclick = () => {
+  const { business_id, prompt_set_id, prompt_set_version, label } = sheet;
+  const answers = tasks.map(t => state.answers[t.key]).filter(Boolean);
+  const body = JSON.stringify({ business_id, prompt_set_id, prompt_set_version, label, answers }, null, 2);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+  link.download = `answers-${business_id}-${label}.json`;
+  link.click();
+  URL.revokeObjectURL(link.href);
+};
+$("load").onclick = () => $("file").click();
+$("file").onchange = async event => {
+  try {
+    const file = JSON.parse(await event.target.files[0].text());
+    if (["business_id", "prompt_set_id", "prompt_set_version", "label"].some(field => file[field] !== sheet[field])) {
+      throw new Error("it belongs to another sheet");
+    }
+    for (const answer of file.answers) {
+      const key = answer.engine + "|" + answer.prompt_id;
+      if (tasks.some(t => t.key === key)) state.answers[key] ??= answer;
+      state.models[answer.engine] ??= answer.model;
+    }
+    keep(); show(current);
+  } catch (error) { $("problem").textContent = `That file was not loaded: ${error.message}`; }
+  event.target.value = "";
+};
+const first = tasks.findIndex(t => !state.answers[t.key]);
+show(first < 0 ? 0 : first);
+</script>
+</body>
+</html>

@@ -119,5 +119,5 @@ def test_folder_rules(tmp_path, make, capsys):
 def test_synthetic_answers_never_enter_a_client_record(tmp_path, make, capsys):
     folder = ClientFolder.init(tmp_path / "a", *make("a"))
     assert main(["weekly", "--client", str(folder.root)]) == 2
-    assert "needs --answers" in capsys.readouterr().err
+    assert "needs --live or --answers" in capsys.readouterr().err
     assert not folder.record_path.exists()
