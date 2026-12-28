@@ -43,14 +43,23 @@ Check claims about services offered, service area, hours, prices or price ranges
 - Consistent name, address, and phone across the site, listings, and directories.
 - AI search crawlers allowed on service and location pages, checked per host.
 
-## Fix types, in rough priority order
+## Fix types, in priority order
+
+Work through what the client controls before asking anyone else ([owned-first.md](../frameworks/owned-first.md)).
+
+**The client controls**
 
 1. **One set of facts:** services, prices or ranges, hours, service area, credentials, the same everywhere.
-2. **Listings and directories:** complete, consistent profiles where engines look.
-3. **Proof pages:** case studies or results pages with facts engines can quote, grouped by service or vertical.
-4. **Answer pages:** real FAQ and question pages answering the frozen prompt set, one question per page.
-5. **Third-party lists:** cited "best [service] in [city]" lists that leave the business out.
-6. **Reviews:** steady, genuine reviews; never fake or incentivized reviews that break platform rules.
+2. **Technical:** crawler access, text in HTML, dead cited URLs.
+3. **Profiles the client runs:** Google Business Profile, Bing Places and the main directories, complete and consistent.
+4. **Proof pages:** case studies or results pages with facts engines can quote, grouped by service or vertical.
+5. **Answer pages:** real question pages answering the frozen prompt set, one question per page.
+6. **Asking for reviews:** ask every real customer; never fake or incentivized reviews that break platform rules.
+
+**Others control, later**
+
+7. **Third-party lists:** cited "best [service] in [city]" lists that leave the business out.
+8. **Community:** genuine, disclosed answers in cited local threads.
 
 ## Weekly loop
 

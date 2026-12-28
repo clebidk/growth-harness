@@ -74,9 +74,9 @@ Prompts where no vendor was recommended:
 
 ## 8. Weekly fix list
 
-Three to seven items. Each tied to evidence. Nothing ships, posts, or sends without the owner's approval.
+Three to seven items. Each tied to evidence. Fixes the client controls come first; outreach and community come last ([owned-first.md](../frameworks/owned-first.md)). Nothing ships, posts, or sends without the owner's approval.
 
-| Rank | Fix | Type (page edit / new page / outreach / community / technical / facts) | Evidence (prompt ids, counts, sources) | Who wins now and why | Owner | Status |
+| Rank | Fix | Type (page edit / new page / outreach / community / technical / facts / profile) | Evidence (prompt ids, counts, sources) | Who wins now and why | Owner | Status |
 |---|---|---|---|---|---|---|
 | 1 | | | | | | |
 | 2 | | | | | | |

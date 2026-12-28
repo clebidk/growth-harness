@@ -47,14 +47,22 @@ Check claims about price, sizes, materials, compatibility, warranty, shipping, r
 - Retired products redirected to the closest live product.
 - AI search crawlers allowed on product and guide pages, checked per host.
 
-## Fix types, in rough priority order
+## Fix types, in priority order
+
+Work through what the client controls before asking anyone else ([owned-first.md](../frameworks/owned-first.md)).
+
+**The client controls**
 
 1. **Fix facts:** one price, one spec, one warranty wording everywhere, including marketplaces.
 2. **Technical:** crawler access, text in HTML, dead cited URLs.
-3. **Answer pages:** buying questions written as the buyer's exact question, with a comparison table of real specs.
-4. **Honest comparison pages:** against the products AI recommends instead, with facts for the brand too.
-5. **Third-party placement:** the cited roundups, reviews, and videos that leave the brand out.
-6. **Community:** genuine, disclosed answers in cited threads where the product fits.
+3. **Profiles and feeds:** store catalog and Merchant Center complete and matching the site.
+4. **Answer pages:** buying questions written as the buyer's exact question, with a comparison table of real specs.
+5. **Honest comparison pages:** against the products AI recommends instead, with facts for the brand too.
+
+**Others control, later**
+
+6. **Third-party placement:** the cited roundups, reviews, and videos that leave the brand out.
+7. **Community:** genuine, disclosed answers in cited threads where the product fits.
 
 ## Weekly loop
 

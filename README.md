@@ -10,6 +10,7 @@ The goal is simple: help small businesses and startups get found and recommended
 
 | Surface | Question it answers | Where it lives here |
 |---|---|---|
+| What the client controls | What can we fix ourselves, before asking anyone else? | [frameworks/owned-first.md](frameworks/owned-first.md) |
 | Reach and brand spread | Do the sources buyers and engines trust mention us, accurately? | [frameworks/openaeo.md](frameworks/openaeo.md) (third-party lists, communities, profiles) |
 | General search (SEO) | Can Google and Bing find, index, and rank the pages that matter? | [frameworks/openaeo.md](frameworks/openaeo.md) (site readiness, top-20 pages), [frameworks/general-search-pages.md](frameworks/general-search-pages.md) (page opportunities and reviewed page changes) |
 | AEO / GEO | When an engine writes one answer, are we in it, cited, and described correctly? | [frameworks/openaeo.md](frameworks/openaeo.md) |
@@ -19,6 +20,7 @@ The goal is simple: help small businesses and startups get found and recommended
 
 ```
 frameworks/        the source methods, written up as theory
+  owned-first.md   the order of work: what the client controls, then third parties
   openaeo.md       deep audit method (from Jam's OpenAEO) + curated 2026 AEO resources
   aeo-scout.md     weekly visibility loop (from Jayden's AEO Scout concept)
   general-search-pages.md  Search Console opportunities, page map, reviewed page changes (adapted from Conqueror)
@@ -43,7 +45,7 @@ The loop the harness is built around:
 2. **Ask** a fixed set of those questions on the AI engines buyers use, and look at what ranks on Google for the same questions.
 3. **Score** mentions, citations, and real recommendations separately, and note which competitors win instead.
 4. **Diagnose** why: wrong facts, missing pages, crawler blocks, absence from the third-party lists and communities engines cite.
-5. **Fix** with a short, ranked list where every action points to evidence.
+5. **Fix** with a short, ranked list where every action points to evidence and what the client controls comes first.
 6. **Rerun** the same questions the same way and compare against the noise floor.
 
 ## Where to start

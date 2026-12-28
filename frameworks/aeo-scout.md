@@ -58,7 +58,7 @@ ship fixes (owner approves) --> next week's rerun shows what moved
 4. **Score.** Per engine and per cohort: recommended rate, first place, mention rate, citation rate, share of voice against each competitor, and the share of answers where nobody is recommended.
 5. **Compare.** Against last week and the baseline. Only call a change real if it is bigger than the noise floor and on prompts collected the same way.
 6. **Diagnose.** For prompts the business loses, note who wins, which sources the answer cites, and whether those sources name the business.
-7. **Write the weekly fix list.** Three to seven items, ranked, each tied to the prompts and sources that justify it. Use [templates/weekly-fix-list.md](../templates/weekly-fix-list.md).
+7. **Write the weekly fix list.** Three to seven items, ranked with owned fixes first ([owned-first.md](owned-first.md)), each tied to the prompts and sources that justify it. Use [templates/weekly-fix-list.md](../templates/weekly-fix-list.md).
 8. **Record shipped fixes** with dates, so later weeks can tie movement to work.
 
 ### 3.3 Fix types the source names, with OpenAEO guardrails

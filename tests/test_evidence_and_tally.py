@@ -31,6 +31,24 @@ def test_unknown_fact_fails(fixes, facts):
     assert any("unknown fact" in err for err in result.errors)
 
 
+def _typed(fix, rank, kind, run_id="run-baseline-a"):
+    return dict(fix, id=f"fix-{rank:02}-{run_id}", rank=rank, type=kind, run_id=run_id)
+
+
+def test_third_party_fix_cannot_outrank_an_owned_one(fixes, facts):
+    for kind in ("outreach", "community"):
+        result = check_evidence([_typed(fixes[0], 1, kind), _typed(fixes[0], 2, "page_edit")], facts)
+        assert not result.ok
+        assert "after every owned fix" in result.errors[0]
+
+
+def test_owned_first_list_passes(fixes, facts):
+    ordered = [_typed(fixes[0], 1, "profile"), _typed(fixes[0], 2, "facts"), _typed(fixes[0], 3, "outreach")]
+    other_run = [_typed(fixes[0], 1, "outreach", "run-2")]
+    result = check_evidence(ordered + other_run, facts)
+    assert result.ok, result.errors
+
+
 def _answer(i, prompt_id, engine="chatgpt"):
     return {
         "id": f"a{i}",
