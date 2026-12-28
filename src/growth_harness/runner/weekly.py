@@ -7,6 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Callable
 
+from growth_harness.client import identity_errors
 from growth_harness.observability.trace import add_cost, budget_exceeded, finish_trace, start_trace
 from growth_harness.runner.collectors import Collector
 from growth_harness.scoring.baseline import score_answer
@@ -56,6 +57,14 @@ class WeeklyRunner:
         lint = lint_prompt_set(self.prompt_set, self.brand)
         if not lint.ok:
             raise ValueError("prompt-lint failed; refusing to collect:\n" + "\n".join(lint.errors))
+        mismatches = identity_errors(self.brand, self.config, self.prompt_set)
+        if mismatches:
+            raise ValueError("brand, questions and settings do not match: " + "; ".join(mismatches))
+        others = self.store.business_ids() - {self.config["business_id"]}
+        if others:
+            raise ValueError(f"this database belongs to another client: {', '.join(sorted(others))}")
+        if run_id and self.store.get_run(run_id):
+            raise ValueError(f"run {run_id} already exists; resume it or choose a new id")
         run_id = run_id or f"run-{uuid.uuid4().hex[:10]}"
         location = self.config["locale"]["location_label"]
         run = {
@@ -84,6 +93,11 @@ class WeeklyRunner:
         run = self.store.get_run(run_id)
         if run is None:
             raise KeyError(run_id)
+        if run["business_id"] != self.config["business_id"]:
+            raise ValueError(f"run {run_id} belongs to another client: {run['business_id']}")
+        used = (run["prompt_set_id"], run["prompt_set_version"])
+        if used != (self.prompt_set["id"], self.prompt_set["version"]):
+            raise ValueError(f"run {run_id} used question set {used[0]} version {used[1]}; resume it with that set")
         run["status"] = "running"
         self.store.put_run(run)
         return self.execute(run_id)
