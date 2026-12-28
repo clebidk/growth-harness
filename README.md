@@ -126,6 +126,28 @@ Answers come from the real apps for free, or from paid APIs. The client's `engin
 2. `worksheet FOLDER` writes one HTML page for the apps nothing reads for free. It copies each question, opens the app, takes the pasted answer and sources, and saves progress in the browser. `--engines` picks other assistants, for example all five. Download the answers file when it is done.
 3. `weekly --client FOLDER --live --max-cost-usd 0 --answers answers.json` takes the assistants in the file from the file, asks the others live, and scores the whole set. It refuses to start if an answer is missing. Leave out `--live` when every answer is in the file.
 
+`save-answers FOLDER answers.json` also keeps each answer as its own page, `answers/LABEL/ENGINE/QUESTION.md` in the client's repository. `--answers` takes that folder too, and scores it the same as the downloaded file. The header has one JSON value per line, and everything below it is the answer word for word:
+
+```markdown
+---
+business_id: "acme"
+prompt_set_id: "acme-weekly"
+prompt_set_version: 1
+engine: "chatgpt"
+surface: "consumer_app"
+prompt_id: "cat-01"
+question: "best kettle for home"
+sample: 1
+model: "Free, signed out"
+collected_at: "2026-01-02T03:04:05+00:00"
+collected_by: "hand"
+collection_error: null
+cited_urls: ["https://example.com/kettles"]
+---
+
+The answer, word for word.
+```
+
 | Engine and surface | Source | Key, as an environment variable |
 |---|---|---|
 | `chatgpt:consumer_app`, `gemini:consumer_app` | The real app, read by the Bright Data scraping service. 5,000 answers a month are free. | `BRIGHTDATA_API_KEY` |
@@ -137,9 +159,10 @@ Answers come from the real apps for free, or from paid APIs. The client's `engin
 | `grok:api` | Paid. xAI API | `XAI_API_KEY` |
 
 - Keep no money in the Bright Data account. It then stops at the free allowance instead of charging, and the run pauses.
+- Do not let a bot or an agent ask the questions in the apps unless the owner has accepted the risk. The terms of ChatGPT, Claude, Perplexity and Grok, read on 2026-12-28, forbid automated access or extraction, and accounts can be suspended. Gemini's `robots.txt` closes its chat pages to automated tools. An agent can save, check and score answers a person has pasted.
 - Copy by hand the same way every time: signed out or in a private chat, a new chat per question, the same plan. The page asks for the model and plan and saves them with each answer.
 - App and API answers are different series. `score-tally` reports each one under `by_series` and blocks a headline when a run mixes them.
-- Scraping an app may break that app's terms. Decide that per client before using the scraping service. Copying by hand is not scraping.
+- Scraping an app may break that app's terms. Decide that per client before using the scraping service. A person asking and pasting avoids automated access, but read each app's terms: Perplexity's also restrict collecting its content by hand.
 - `live-check FOLDER --ask "a question"` asks every automatic source once and saves nothing. It costs money only for the API sources.
 - `--max-cost-usd` is required with `--live`. It caps the whole run, including earlier parts of a resumed one, and cannot exceed the client's own limit. The last call can go slightly over, because search results have no fixed size.
 - `max_tokens` in the settings counts search results too. Allow about 15,000 per API answer.

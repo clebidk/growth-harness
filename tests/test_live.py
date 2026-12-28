@@ -10,6 +10,7 @@ from growth_harness.client import ClientFolder
 from growth_harness.paths import repo_root
 from growth_harness.runner import live
 from growth_harness.runner.collectors import CollectionStopped
+from growth_harness.runner.worksheet import load_answers
 from growth_harness.validators.failure_classify import classify_answer
 
 LOCALE = {"country": "US", "language": "en", "city": None, "location_label": "US"}
@@ -310,6 +311,65 @@ def test_free_run_combines_the_scraper_with_a_filled_sheet(folder, prompt_set, m
     assert {a["collected_at"] for a in grok} == {"2026-01-02T03:04:05+00:00"}
     scores = {s["answer_id"]: s for s in tables["scores"]}
     assert all(scores[a["id"]]["cited"] and not scores[a["id"]]["mentioned"] for a in grok)
+
+
+def test_a_filled_sheet_becomes_md_files_that_score_the_same(folder, prompt_set, tmp_path, capsys):
+    config = json.loads(folder.config_path.read_text(encoding="utf-8"))
+    for engine in config["engines"]:
+        engine["surface"] = "consumer_app"
+    folder.config_path.write_text(json.dumps(config), encoding="utf-8")
+    tricky = '---\nfront: "matter"\n---\n\n' + TEXT + "\n\n## Sources\n- none, café"
+    answers = [
+        {
+            "engine": engine["engine"], "surface": "consumer_app", "prompt_id": q["id"], "question": q["text"],
+            "raw_text": tricky, "cited_urls": [LINK], "model": 'Free, "signed out"',
+            "collected_at": "2026-01-02T03:04:05+00:00", "collected_by": "hand",
+        }
+        for engine in config["engines"] for q in prompt_set["prompts"]
+    ]
+    answers[0] = {**answers[0], "raw_text": None, "cited_urls": [], "collection_error": "refused to answer"}
+    head = {"business_id": config["business_id"], "prompt_set_id": prompt_set["id"], "prompt_set_version": 1}
+    sheet = tmp_path / "answers.json"
+    save = ["save-answers", str(folder.root), str(sheet)]
+
+    sheet.write_text(json.dumps({**head, "label": "../up", "answers": answers}), encoding="utf-8")
+    assert main(save) == 2
+    stranger = {**answers[1], "engine": "../../x"}
+    sheet.write_text(json.dumps({**head, "label": "b1", "answers": [stranger]}), encoding="utf-8")
+    assert main(save) == 2
+
+    sheet.write_text(json.dumps({**head, "label": "b1", "answers": answers}), encoding="utf-8")
+    capsys.readouterr()
+    assert main(save) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert (report["saved"], report["missing"]) == (len(answers), [])
+    out = folder.root / "answers" / "b1"
+    assert load_answers(out, config, prompt_set)[1]["raw_text"] == tricky
+    assert main(save) == 0  # saving the same answers again is harmless
+
+    for source, run in ((sheet, "from-json"), (out, "from-md")):
+        assert main(["weekly", "--client", str(folder.root), "--answers", str(source), "--run-id", run]) == 0
+    tables = json.loads(folder.record_path.read_text(encoding="utf-8"))["tables"]
+    kept = ("engine", "prompt_id", "raw_text", "cited_urls", "model", "collected_at", "state")
+    rows = {
+        run: sorted(repr([a[k] for k in kept]) for a in tables["answers"] if a["run_id"] == run)
+        for run in ("from-json", "from-md")
+    }
+    assert rows["from-json"] == rows["from-md"] and len(rows["from-md"]) == len(answers)
+
+    page = next(out.rglob(f"{answers[1]['prompt_id']}.md"))
+    good = page.read_text(encoding="utf-8")
+    for bad, message in (
+        (good.replace("engine: ", "motor: ", 1), "unknown header line"),
+        (good.replace('surface: "consumer_app"', "surface: consumer_app"), "must be a JSON value"),
+        (good.split("\n---\n")[0] + "\n---\n", "either an answer or a collection_error"),
+        (good.replace(answers[1]["question"], "old words", 1), "question changed"),
+    ):
+        page.write_text(bad, encoding="utf-8")
+        assert main(["weekly", "--client", str(folder.root), "--answers", str(out)]) == 2
+        assert message in capsys.readouterr().err
+    assert main(save) == 2  # never replaces a file someone changed
+    assert "nothing written" in capsys.readouterr().err
 
 
 def test_a_zero_budget_never_makes_a_paid_call(folder, monkeypatch, capsys):

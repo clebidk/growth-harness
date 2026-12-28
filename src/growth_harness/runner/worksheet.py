@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from growth_harness.runner.answer_files import read_answers
+
 # How to reach a clean chat in each app: no history, no personal settings.
 APPS: dict[str, dict[str, Any]] = {
     "chatgpt": {
@@ -74,8 +76,9 @@ def build_worksheet(
 
 
 def load_answers(path: Path, config: dict[str, Any], prompt_set: dict[str, Any]) -> list[dict[str, Any]]:
-    """Read recorded answers and refuse a file that does not fit this client's questions."""
-    content = json.loads(Path(path).read_text(encoding="utf-8"))
+    """Read recorded answers, one JSON file or a folder of .md files, and refuse any that do not fit this client's questions."""
+    path = Path(path)
+    content = read_answers(path) if path.is_dir() else json.loads(path.read_text(encoding="utf-8"))
     if isinstance(content, list):
         records = content
     else:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -31,6 +32,7 @@ from growth_harness.runner.live import ENGINES, build_collector, plan, problems,
 from growth_harness.runner.search_console import import_search_console
 from growth_harness.runner.site_checks import check_directory, check_site, http_fetch
 from growth_harness.runner.weekly import WeeklyRunner
+from growth_harness.runner.answer_files import save_answers
 from growth_harness.runner.worksheet import build_worksheet, load_answers, missing_answers
 from growth_harness.schema import SCHEMA_FILES, check_all_schemas, load_json, validate_instance
 from growth_harness.scoring.baseline import score_answer
@@ -103,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     weekly.add_argument("--prompt-set", help="Required unless --client is given")
     weekly.add_argument("--run-id")
     weekly.add_argument("--resume")
-    weekly.add_argument("--answers", help="Use recorded answers from a JSON file, such as a filled answer sheet")
+    weekly.add_argument("--answers", help="Use recorded answers from a filled answer sheet or a folder of .md answers")
     weekly.add_argument("--live", action="store_true", help="Ask the assistants that are not in --answers. Can cost money")
     weekly.add_argument("--max-cost-usd", type=float, help="Most this run may spend in total. Required with --live")
 
@@ -112,6 +114,11 @@ def main(argv: list[str] | None = None) -> int:
     sheet.add_argument("--engines", nargs="+", help="Default: the apps that cannot be collected automatically")
     sheet.add_argument("--label", default=date.today().isoformat(), help="Name of this round; default is today's date")
     sheet.add_argument("--out", help="Default: data/worksheet-LABEL.html in the client folder")
+
+    files = sub.add_parser("save-answers", help="Save a filled answer sheet as one .md file per answer. Free")
+    files.add_argument("folder", help="Client folder")
+    files.add_argument("answers", help="The file downloaded from the answer sheet")
+    files.add_argument("--label", help="Name of this round; default is the sheet's own label")
 
     live = sub.add_parser("live-check", help="Show what a live run would ask and cost, and what is missing. Free")
     live.add_argument("folder", help="Client folder")
@@ -315,6 +322,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _client(args)
     if args.command == "worksheet":
         return _worksheet(args)
+    if args.command == "save-answers":
+        return _save_answers(args)
     if args.command == "live-check":
         return _live_check(args)
     if args.command == "weekly":
@@ -419,6 +428,38 @@ def _worksheet(args: argparse.Namespace) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
     _print({"ok": True, "page": str(out), "engines": names, "answers": len(names) * len(prompt_set["prompts"])})
+    return 0
+
+
+def _save_answers(args: argparse.Namespace) -> int:
+    folder = ClientFolder(args.folder)
+    errors = folder.check()
+    if errors:
+        raise ValueError("; ".join(errors))
+    config, prompt_set = load_json(folder.config_path), load_json(folder.prompt_set_path)
+    source = Path(args.answers)
+    records = load_answers(source, config, prompt_set)
+    expected = {(series(engine), prompt["id"]) for engine in config["engines"] for prompt in prompt_set["prompts"]}
+    unknown = [f"{r['engine']} {r['prompt_id']}" for r in records if (series(r), r["prompt_id"]) not in expected]
+    if unknown:
+        raise ValueError(f"not in this client's settings and questions: {', '.join(unknown[:10])}")
+    content = load_json(source)
+    label = args.label or (content.get("label") if isinstance(content, dict) else None)
+    if not label or not re.fullmatch(r"[\w-][\w .-]*", label):
+        raise ValueError("pass --label with a plain name for this round, such as baseline-1")
+    head = {
+        "business_id": config["business_id"],
+        "prompt_set_id": prompt_set["id"],
+        "prompt_set_version": prompt_set["version"],
+    }
+    out = folder.root / "answers" / label
+    saved = save_answers(records, head, out)
+    _print({
+        "ok": True,
+        "folder": str(out),
+        "saved": len(saved),
+        "missing": missing_answers(records, config["engines"], prompt_set),
+    })
     return 0
 
 
