@@ -12,9 +12,22 @@ from pathlib import Path
 from typing import Any
 
 from growth_harness.runner.answer_files import read_answers
+from growth_harness.validators.failure_classify import NOT_SHOWN, classify_answer
 
 # How to reach a clean chat in each app: no history, no personal settings.
+# The surface is consumer_app unless it says otherwise.
 APPS: dict[str, dict[str, Any]] = {
+    "google": {
+        "label": "Google AI Overviews",
+        "surface": "ai_overviews",
+        "url": "https://www.google.com/",
+        "how": (
+            "Search signed out, in a private window, once per question. Let the AI Overview finish and press “Show more”. "
+            "Copy only the overview, not AI Mode or the results below it. If Google shows no overview, or says one is "
+            "not available, choose “Google showed no AI Overview” below. Do not search again to get one."
+        ),
+        "own_hosts": ["www.google.com"],
+    },
     "chatgpt": {
         "label": "ChatGPT",
         "url": "https://chatgpt.com/?temporary-chat=true",
@@ -54,6 +67,12 @@ APPS: dict[str, dict[str, Any]] = {
 }
 
 
+def copied_by_hand(engine: dict[str, Any]) -> bool:
+    """Whether the page has instructions for this assistant on this surface."""
+    app = APPS.get(engine["engine"])
+    return app is not None and engine["surface"] == app.get("surface", "consumer_app")
+
+
 def build_worksheet(
     brand: dict[str, Any], config: dict[str, Any], prompt_set: dict[str, Any], engines: list[str], label: str
 ) -> str:
@@ -68,7 +87,8 @@ def build_worksheet(
         "prompt_set_id": prompt_set["id"],
         "prompt_set_version": prompt_set["version"],
         "label": label,
-        "engines": [{"engine": engine, **APPS[engine]} for engine in engines],
+        "not_shown": NOT_SHOWN,
+        "engines": [{"engine": engine, "surface": "consumer_app", **APPS[engine]} for engine in engines],
         "questions": [{"id": prompt["id"], "text": prompt["text"]} for prompt in prompt_set["prompts"]],
     }
     template = Path(__file__).with_name("worksheet.html").read_text(encoding="utf-8")
@@ -96,6 +116,14 @@ def load_answers(path: Path, config: dict[str, Any], prompt_set: dict[str, Any])
     )
     if changed:
         raise ValueError(f"{path}: the question changed after it was asked: {', '.join(changed)}")
+    misplaced = sorted(
+        f"{r['engine']} {r['prompt_id']}"
+        for r in records
+        if r.get("surface") != "ai_overviews"
+        and classify_answer(None, collector_error=r.get("collection_error"))["failure_class"] == "not_shown"
+    )
+    if misplaced:
+        raise ValueError(f"{path}: only AI Overviews can be recorded as {NOT_SHOWN!r}: {', '.join(misplaced)}")
     return [_tidy(record) if record.get("collected_by") == "hand" else record for record in records]
 
 

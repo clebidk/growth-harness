@@ -158,6 +158,7 @@ The answer, word for word.
 | Engine and surface | Source | Key, as an environment variable |
 |---|---|---|
 | `chatgpt:consumer_app`, `gemini:consumer_app` | The real app, read by the Bright Data scraping service. 5,000 answers a month are free. | `BRIGHTDATA_API_KEY` |
+| `google:ai_overviews` | Google search, by hand with `worksheet` | none |
 | `perplexity:consumer_app`, `claude:consumer_app`, `grok:consumer_app` | The real app, by hand with `worksheet` | none |
 | `chatgpt:api` | Paid. OpenAI API, model `chat-latest` | `OPENAI_API_KEY` |
 | `gemini:api` | Paid. Gemini API with Google Search | `GEMINI_API_KEY` |
@@ -168,6 +169,7 @@ The answer, word for word.
 - Keep no money in the Bright Data account. It then stops at the free allowance instead of charging, and the run pauses.
 - Do not let a bot or an agent ask the questions in the apps unless the owner has accepted the risk. The terms of ChatGPT, Claude, Perplexity and Grok, read on 2026-12-28, forbid automated access or extraction, and accounts can be suspended. Gemini's `robots.txt` closes its chat pages to automated tools. An agent can save, check and score answers a person has pasted.
 - Copy by hand the same way every time: signed out or in a private chat, a new chat per question, the same plan. The page asks for the model and plan and saves them with each answer.
+- AI Overviews and Gemini are separate assistants. When Google shows no overview, record `collection_error: "no overview shown"`. That question is neither a miss nor a failure: it leaves the named and linked rates, and `score-tally` and `client status` say for how many questions an overview was shown. Do not search again to get one.
 - App and API answers are different series. `score-tally` reports each one under `by_series` and blocks a headline when a run mixes them.
 - Scraping an app may break that app's terms. Decide that per client before using the scraping service. A person asking and pasting avoids automated access, but read each app's terms: Perplexity's also restrict collecting its content by hand.
 - `live-check FOLDER --ask "a question"` asks every automatic source once and saves nothing. It costs money only for the API sources.

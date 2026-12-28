@@ -16,7 +16,12 @@ FAILURE_CLASSES = (
     "truncated",
     "error",
     "wrong_company",
+    "not_shown",
 )
+
+# What to record when Google shows results without an AI Overview. It is a real outcome, not a
+# broken collection: nobody could be named, so it is counted apart from failures and misses.
+NOT_SHOWN = "no overview shown"
 
 TIMEOUT_PATTERNS = [
     r"\btimeout\b",
@@ -62,6 +67,8 @@ def classify_answer(
 ) -> dict[str, Any]:
     if collector_error:
         folded_error = collector_error.casefold()
+        if folded_error.strip(" .") == NOT_SHOWN:
+            return _fail("not_shown", NOT_SHOWN)
         if "timeout" in folded_error or "timed out" in folded_error:
             return _fail("timeout", collector_error)
         if "captcha" in folded_error:

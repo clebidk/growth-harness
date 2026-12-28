@@ -54,7 +54,7 @@ progress { width: 100%; accent-color: var(--accent); }
   <ul id="links"></ul>
   <button id="clear">Clear sources</button>
   <label class="check"><input type="checkbox" id="none"> The app showed no sources</label>
-  <label for="failed">Could not get an answer?</label>
+  <label for="failed">No answer to copy?</label>
   <select id="failed">
     <option value="">I have an answer</option>
     <option value="error shown in the app">The app showed an error</option>
@@ -112,6 +112,11 @@ function show(index) {
   $("sources").value = "";
   links = [...(saved?.cited_urls || [])]; answerLinks = [];
   $("none").checked = Boolean(saved && !saved.collection_error && !links.length);
+  $("notshown")?.remove();
+  if (engine.surface === "ai_overviews") {
+    const option = new Option("Google showed no AI Overview", sheet.not_shown);
+    option.id = "notshown"; $("failed").add(option, 1);
+  }
   $("failed").value = saved?.collection_error || "";
   $("problem").textContent = "";
   showLinks(); showList();
@@ -156,7 +161,7 @@ function save() {
   }
   state.models[engine.engine] = model;
   state.answers[key] = {
-    engine: engine.engine, surface: "consumer_app", prompt_id: question.id, question: question.text, sample: 1,
+    engine: engine.engine, surface: engine.surface, prompt_id: question.id, question: question.text, sample: 1,
     raw_text: error ? null : text, cited_urls: error ? [] : cited, collection_error: error || null,
     model, collected_at: new Date().toISOString().replace(/\.\d+Z$/, "+00:00"), collected_by: "hand",
   };

@@ -40,7 +40,8 @@
         "empty",
         "truncated",
         "error",
-        "wrong_company"
+        "wrong_company",
+        "not_shown"
       ]
     },
     "retry_count": { "type": "integer", "minimum": 0 },

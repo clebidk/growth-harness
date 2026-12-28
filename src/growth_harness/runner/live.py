@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 from growth_harness.runner.adapters import LiveCollector
 from growth_harness.runner.collectors import CollectionStopped
-from growth_harness.runner.worksheet import split_citations
+from growth_harness.runner.worksheet import copied_by_hand, split_citations
 
 MAX_OUTPUT_TOKENS = 8000
 MAX_SEARCHES = 5
@@ -320,7 +320,7 @@ def problems(engines: list[dict[str, Any]], locale: dict[str, Any], env: Mapping
         if known is None:
             by_hand = "copy this app by hand with the worksheet command, then add --answers"
             other = f"no live collector; use one of {', '.join(sorted(ENGINES))}"
-            found.append(f"{name}: {by_hand if engine['surface'] == 'consumer_app' else other}")
+            found.append(f"{name}: {by_hand if copied_by_hand(engine) else other}")
             continue
         missing = [key for key in known.keys if not env.get(key)]
         if missing:
