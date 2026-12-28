@@ -38,6 +38,7 @@ from growth_harness.schema import SCHEMA_FILES, check_all_schemas, load_json, va
 from growth_harness.scoring.baseline import score_answer
 from growth_harness.scoring.claude_client import ClaudeJudgeClient
 from growth_harness.scoring.llm_judge import LLMJudgeScorer
+from growth_harness.status import client_status, format_status
 from growth_harness.store import Store
 from growth_harness.validators.evidence_check import check_evidence
 from growth_harness.validators.failure_classify import classify_answer, classify_record
@@ -133,6 +134,9 @@ def main(argv: list[str] | None = None) -> int:
     client_init.add_argument("--prompt-set", help="Can be added later as prompt_set.json")
     client_check = client_sub.add_parser("check", help="Check that a client folder's files belong together")
     client_check.add_argument("folder")
+    client_status_p = client_sub.add_parser("status", help="Show the stage and next step of one or more clients")
+    client_status_p.add_argument("folders", nargs="+")
+    client_status_p.add_argument("--json", action="store_true")
     client_lock = client_sub.add_parser("lock", help="Lock the questions, scoring and assistants a baseline measures")
     client_lock.add_argument("folder")
     client_lock.add_argument("--new-baseline", action="store_true", help="Needed when something locked has changed")
@@ -250,6 +254,13 @@ def _client(args: argparse.Namespace) -> int:
         prompt_set = load_json(Path(args.prompt_set)) if args.prompt_set else None
         folder = ClientFolder.init(args.folder, load_json(Path(args.brand)), load_json(Path(args.config)), prompt_set)
         _print({"ok": True, "folder": str(folder.root), "questions": prompt_set is not None})
+        return 0
+    if args.client_command == "status":
+        rows = [client_status(root) for root in args.folders]
+        if args.json:
+            _print(rows)
+        else:
+            print(format_status(rows))
         return 0
     folder = ClientFolder(args.folder)
     if args.client_command == "lock":
