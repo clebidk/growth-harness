@@ -8,8 +8,10 @@ from typing import Any
 from growth_harness.scoring.untrusted import strip_instruction_lines
 from growth_harness.textutil import (
     brand_names,
+    contains_exact_name,
     contains_phrase,
     domain_cited,
+    exact_name_pattern,
     mentions_brand,
     straighten,
     strip_urls,
@@ -169,20 +171,24 @@ def _competitors_recommended(text: str, brand: dict[str, Any]) -> list[str]:
         return found
     for competitor in brand.get("seed_competitors") or []:
         name = competitor["name"]
-        if contains_phrase(text, name) and name not in found:
+        exact = bool(competitor.get("name_is_common_phrase"))
+        named = contains_exact_name(text, name) if exact else contains_phrase(text, name)
+        if named and name not in found:
             # Skip if the competitor is only warned against.
-            window = _windows_around_name(text, name)
+            window = _windows_around_name(text, name, exact=exact)
             if any(re.search(pattern, window.casefold()) for pattern in NEGATIVE_CUES):
                 continue
             found.append(name)
     return found
 
 
-def _windows_around_name(text: str, name: str, radius: int = 60) -> str:
+def _windows_around_name(text: str, name: str, radius: int = 60, *, exact: bool = False) -> str:
     cleaned = strip_urls(text)
-    folded = cleaned.casefold()
-    needle = name.casefold()
-    idx = folded.find(needle)
+    if exact:
+        match = re.search(exact_name_pattern(name), cleaned)
+        idx = match.start() if match else -1
+    else:
+        idx = cleaned.casefold().find(name.casefold())
     if idx < 0:
         return ""
     return cleaned[max(0, idx - radius) : idx + len(name) + radius]

@@ -177,7 +177,7 @@ The answer, word for word.
 - Prices and model names were read on 2026-12-28 and are in `ENGINES`. Changing a model starts a new series.
 - The scraping service and the Gemini API cannot ask from a city. The Gemini API also takes no country, so its answers depend on where the command runs.
 
-If a client's name is also ordinary words, set `"name_is_common_phrase": true` in `brand.json`. Then only the exact capitals count as the name, and "Fresh Start's" does not.
+If a client's name is also ordinary words, set `"name_is_common_phrase": true` in `brand.json`. Then only the exact capitals count as the name, and "Fresh Start's" does not. A competitor named after an everyday word can have the same setting inside `seed_competitors`; there "Relay" and "Relay's" count and "relay" does not.
 
 Changing how answers are scored means raising `SCORER_ID` in `scoring/baseline.py`, which asks every client for a new baseline. `tests/test_scoring_version.py` fails when the scoring code changes, as a reminder to decide.
 
