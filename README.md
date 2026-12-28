@@ -109,6 +109,7 @@ growth-harness worksheet ../client-acme               # a page for copying the o
 growth-harness weekly --client ../client-acme --live --max-cost-usd 0 --answers answers.json
 growth-harness score-tally --client ../client-acme --run run-...
 growth-harness approve list --client ../client-acme
+growth-harness client status ../client-acme ../client-beta   # stage and next step of each client
 ```
 
 - `--client` replaces `--db` (and the brand, settings and question files) on `weekly`, `score-tally`, `approve`, `attribute` and `audit-trail`.
@@ -117,6 +118,7 @@ growth-harness approve list --client ../client-acme
 - A run is refused when the brand, questions and settings belong to different clients, when the database holds another client's data, or when the run id is already used.
 - `client lock` records what the baseline measures in `baselines.json`: the questions, the scoring version, the brand's names, domains and competitors, the assistants, and the location. `weekly --client` refuses to run before that, or after any of it changes.
 - To change something on purpose, run `client lock --new-baseline --reason "..."`. Changed questions also need a higher version number. Runs from different baselines can't be compared with `attribute` or resumed into each other.
+- `client status` works out each client's stage from its committed files: setup, collecting, baseline, diagnosing, fixing, rerun or blocked. It changes nothing, shows name mentions and cited links separately, and keeps going when one folder is broken. Add `--json` for scripts.
 - `weekly --client` requires `--live` or `--answers`, so synthetic fixture answers cannot enter a client's record.
 
 ### Live collection
