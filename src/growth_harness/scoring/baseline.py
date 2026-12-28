@@ -11,13 +11,14 @@ from growth_harness.textutil import (
     contains_phrase,
     domain_cited,
     mentions_brand,
+    straighten,
     strip_urls,
 )
 from growth_harness.validators.failure_classify import classify_answer
 
 # The scoring version clients lock. Change it whenever the same answer could be scored
 # differently; tests/test_scoring_version.py fails until that has been decided.
-SCORER_ID = "baseline-v1"
+SCORER_ID = "baseline-v2"
 
 RECOMMEND_CUES = [
     r"\brecommend(?:ed|s)?\b",
@@ -68,7 +69,7 @@ def score_answer(
         }
 
     raw = answer.get("raw_text") or ""
-    text = strip_instruction_lines(raw)
+    text = straighten(strip_instruction_lines(raw))
     urls = list(answer.get("cited_urls") or [])
     urls.extend(re.findall(r"https?://\S+", raw))
 

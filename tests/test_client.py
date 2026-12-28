@@ -182,7 +182,7 @@ def test_budget_and_notes_can_change_without_a_new_baseline(tmp_path, make):
 def test_scoring_change_needs_a_new_baseline(tmp_path, make, monkeypatch):
     folder = ClientFolder.init(tmp_path / "a", *make("a"))
     folder.lock()
-    monkeypatch.setattr("growth_harness.client.SCORER_ID", "baseline-v2")
+    monkeypatch.setattr("growth_harness.client.SCORER_ID", "baseline-next")
     assert "scoring changed" in folder.baseline_problem()
 
 

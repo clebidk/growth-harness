@@ -20,6 +20,10 @@
     "id": { "type": "string", "minLength": 1, "pattern": "^[a-z0-9][a-z0-9-]*$" },
     "name": { "type": "string", "minLength": 1 },
     "aliases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "name_is_common_phrase": {
+      "type": "boolean",
+      "description": "The name is also ordinary words, such as Fresh Start. Only the exact capitals count as the brand, and not before 's."
+    },
     "domains": {
       "type": "array",
       "minItems": 1,
