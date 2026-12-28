@@ -48,6 +48,8 @@ def attribute(store: Store, before_run_id: str, after_run_id: str) -> dict[str, 
         runs.append(run)
     if any(runs[0][field] != runs[1][field] for field in ("prompt_set_id", "prompt_set_version")):
         raise ValueError("runs use different prompt sets and cannot be compared")
+    if runs[0].get("baseline") != runs[1].get("baseline"):
+        raise ValueError("runs belong to different baselines and cannot be compared")
 
     before = _scores_by_key(store, before_run_id)
     after = _scores_by_key(store, after_run_id)

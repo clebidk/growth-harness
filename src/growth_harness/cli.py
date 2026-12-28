@@ -133,6 +133,10 @@ def main(argv: list[str] | None = None) -> int:
     client_init.add_argument("--prompt-set", help="Can be added later as prompt_set.json")
     client_check = client_sub.add_parser("check", help="Check that a client folder's files belong together")
     client_check.add_argument("folder")
+    client_lock = client_sub.add_parser("lock", help="Lock the questions, scoring and assistants a baseline measures")
+    client_lock.add_argument("folder")
+    client_lock.add_argument("--new-baseline", action="store_true", help="Needed when something locked has changed")
+    client_lock.add_argument("--reason", help="Why a new baseline starts")
 
     calibration = sub.add_parser("calibrate", help="Score the expanded labelled set and list disagreements")
     calibration.add_argument("--scorer", choices=["baseline", "llm"], default="baseline")
@@ -224,6 +228,11 @@ def _with_client(args: argparse.Namespace) -> int:
             raise ValueError(f"{folder.root} has no prompt_set.json yet")
         args.brand, args.config = str(folder.brand_path), str(folder.config_path)
         args.prompt_set = str(folder.prompt_set_path)
+    if args.command == "weekly":
+        problem = folder.baseline_problem()
+        if problem:
+            raise ValueError(problem)
+        args.baseline = folder.baselines()[-1]["number"]
     if args.command == "score-tally":
         args.store = database
     else:
@@ -243,8 +252,22 @@ def _client(args: argparse.Namespace) -> int:
         _print({"ok": True, "folder": str(folder.root), "questions": prompt_set is not None})
         return 0
     folder = ClientFolder(args.folder)
+    if args.client_command == "lock":
+        _print({"ok": True, "baseline": folder.lock(args.new_baseline, args.reason)})
+        return 0
     problems = folder.check()
-    _print({"ok": not problems, "problems": problems, "questions": folder.prompt_set_path.exists()})
+    history = folder.baselines()
+    if history and not problems:
+        problem = folder.baseline_problem() if folder.prompt_set_path.exists() else "prompt_set.json is missing"
+        problems = [problem] if problem else []
+    _print(
+        {
+            "ok": not problems,
+            "problems": problems,
+            "questions": folder.prompt_set_path.exists(),
+            "baseline": history[-1]["number"] if history else None,
+        }
+    )
     return 1 if problems else 0
 
 
@@ -278,6 +301,12 @@ def _dispatch(args: argparse.Namespace) -> int:
             raise ValueError("score-tally needs --prompt-set, or --client")
         store = Store(args.store)
         prompt_set = load_json(Path(args.prompt_set))
+        if args.client:
+            # An older run is tallied with the questions it asked, not today's.
+            run = store.get_run(args.run)
+            if run is None:
+                raise ValueError(f"no run {args.run} in this client's record")
+            prompt_set = store.get_prompt_set(run["prompt_set_id"], run["prompt_set_version"]) or prompt_set
         result = tally_scores(store.list_answers(args.run), store.list_scores(args.run), prompt_set["prompts"])
         _print(result.to_dict())
         store.close()
@@ -547,6 +576,7 @@ def _weekly(args: argparse.Namespace) -> int:
         brand=load_json(Path(args.brand)),
         prompt_set=prompt_set,
         config=config,
+        baseline=getattr(args, "baseline", None),
     )
     capped = {**config, "budgets": {**config["budgets"], "max_cost_usd": args.max_cost_usd}} if args.live else config
     if args.resume:

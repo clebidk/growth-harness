@@ -44,7 +44,7 @@ growth-harness weekly --db /tmp/cedar.db \
 
 The default `weekly` command uses a synthetic fixture collector. It does not call live engines. `--live` does. Get a yes from the person before using the scraping service or a paid API, and see "Live collection" in the README. `worksheet` makes a page for copying answers by hand for free, and `save-answers` turns the result into one `.md` file per answer. Never ask questions in the assistants' apps yourself unless the owner has said yes to that risk: their terms forbid automated use.
 
-For a real client, use `--client <folder>` instead of `--db` and the file flags. The folder is the client's own private repository; never copy client data into this one. See "One folder per client" in [`README.md`](README.md).
+For a real client, use `--client <folder>` instead of `--db` and the file flags. The folder is the client's own private repository; never copy client data into this one. Run `client lock <folder>` once the owner approves the questions; never use `--new-baseline` without their yes. See "One folder per client" in [`README.md`](README.md).
 
 ## Scoring rules
 

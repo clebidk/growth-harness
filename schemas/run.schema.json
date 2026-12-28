@@ -42,6 +42,11 @@
         }
       }
     },
+    "baseline": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The client's locked baseline this run belongs to. Only runs of one baseline are comparable."
+    },
     "samples_default": { "type": "integer", "minimum": 1 },
     "started_at": { "type": ["string", "null"] },
     "finished_at": { "type": ["string", "null"] },

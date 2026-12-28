@@ -15,6 +15,8 @@ from growth_harness.textutil import (
 )
 from growth_harness.validators.failure_classify import classify_answer
 
+# The scoring version clients lock. Change it whenever the same answer could be scored
+# differently; tests/test_scoring_version.py fails until that has been decided.
 SCORER_ID = "baseline-v1"
 
 RECOMMEND_CUES = [

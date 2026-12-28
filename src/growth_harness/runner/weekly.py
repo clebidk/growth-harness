@@ -43,6 +43,7 @@ class WeeklyRunner:
         config: dict[str, Any],
         scorer: Callable[..., dict[str, Any]] = score_answer,
         sleep: Callable[[float], None] = time.sleep,
+        baseline: int | None = None,
     ):
         self.store = store
         self.collector = collector
@@ -52,6 +53,7 @@ class WeeklyRunner:
         self.prompts = {prompt["id"]: prompt for prompt in prompt_set["prompts"]}
         self.scorer = scorer
         self.sleep = sleep
+        self.baseline = baseline
 
     def start_run(self, run_id: str | None = None, kind: str = "weekly") -> dict[str, Any]:
         lint = lint_prompt_set(self.prompt_set, self.brand)
@@ -82,6 +84,8 @@ class WeeklyRunner:
             "checkpoint": {"last_answer_key": None, "completed": 0},
             "notes": "Synthetic or collected answers. Failures are not visibility misses.",
         }
+        if self.baseline is not None:
+            run["baseline"] = self.baseline
         self.store.put_brand(self.brand)
         self.store.put_prompt_set(self.prompt_set)
         self.store.put_business_config(self.config)
@@ -98,6 +102,10 @@ class WeeklyRunner:
         used = (run["prompt_set_id"], run["prompt_set_version"])
         if used != (self.prompt_set["id"], self.prompt_set["version"]):
             raise ValueError(f"run {run_id} used question set {used[0]} version {used[1]}; resume it with that set")
+        if run.get("baseline") != self.baseline:
+            raise ValueError(
+                f"run {run_id} belongs to baseline {run.get('baseline')}, not {self.baseline}; start a new run"
+            )
         run["status"] = "running"
         self.store.put_run(run)
         return self.execute(run_id)

@@ -103,6 +103,7 @@ Client data never goes in this repository, which is public. Each client gets a f
 ```bash
 growth-harness client init ../client-acme --brand brand.json --config business_config.json --prompt-set prompt_set.json
 growth-harness client check ../client-acme
+growth-harness client lock ../client-acme
 growth-harness live-check ../client-acme              # free: calls, estimated cost, missing keys
 growth-harness worksheet ../client-acme               # a page for copying the other answers by hand
 growth-harness weekly --client ../client-acme --live --max-cost-usd 0 --answers answers.json
@@ -114,6 +115,8 @@ growth-harness approve list --client ../client-acme
 - Commit `data/store.json`, the full record. `data/harness.db` is a working copy, rebuilt when it is missing and ignored by git.
 - If `store.json` changed after the local database was saved, such as after a `git pull`, commands stop instead of overwriting it.
 - A run is refused when the brand, questions and settings belong to different clients, when the database holds another client's data, or when the run id is already used.
+- `client lock` records what the baseline measures in `baselines.json`: the questions, the scoring version, the brand's names, domains and competitors, the assistants, and the location. `weekly --client` refuses to run before that, or after any of it changes.
+- To change something on purpose, run `client lock --new-baseline --reason "..."`. Changed questions also need a higher version number. Runs from different baselines can't be compared with `attribute` or resumed into each other.
 - `weekly --client` requires `--live` or `--answers`, so synthetic fixture answers cannot enter a client's record.
 
 ### Live collection
@@ -169,6 +172,8 @@ The answer, word for word.
 - A bad key, an empty balance or an unknown model pauses the run without marking answers as failed. Fix it and use `--resume RUN_ID`.
 - Prices and model names were read on 2026-12-28 and are in `ENGINES`. Changing a model starts a new series.
 - The scraping service and the Gemini API cannot ask from a city. The Gemini API also takes no country, so its answers depend on where the command runs.
+
+Changing how answers are scored means raising `SCORER_ID` in `scoring/baseline.py`, which asks every client for a new baseline. `tests/test_scoring_version.py` fails when the scoring code changes, as a reminder to decide.
 
 Fixtures use the fictional brand Cedar & Steam (`cedarandsteam.example`). They contain no client data.
 

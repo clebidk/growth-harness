@@ -210,7 +210,9 @@ def folder(tmp_path, brand, prompt_set, config, monkeypatch):
     }
     for key, value in ENV.items():
         monkeypatch.setenv(key, value)
-    return ClientFolder.init(tmp_path / "client", brand, config, prompt_set)
+    client = ClientFolder.init(tmp_path / "client", brand, config, prompt_set)
+    client.lock()
+    return client
 
 
 def test_live_run_from_the_command_line(folder, prompt_set, monkeypatch, capsys):
@@ -277,6 +279,7 @@ def test_free_run_combines_the_scraper_with_a_filled_sheet(folder, prompt_set, m
     config = json.loads(folder.config_path.read_text(encoding="utf-8"))
     config["engines"][1]["surface"] = "consumer_app"
     folder.config_path.write_text(json.dumps(config), encoding="utf-8")
+    folder.lock(new_baseline=True, reason="other assistants")
     monkeypatch.setattr(live, "fetch_json", lambda *_: REPLIES["chatgpt:consumer_app"])
     answers = [
         {
@@ -318,6 +321,7 @@ def test_a_filled_sheet_becomes_md_files_that_score_the_same(folder, prompt_set,
     for engine in config["engines"]:
         engine["surface"] = "consumer_app"
     folder.config_path.write_text(json.dumps(config), encoding="utf-8")
+    folder.lock(new_baseline=True, reason="other assistants")
     tricky = '---\nfront: "matter"\n---\n\n' + TEXT + "\n\n## Sources\n- none, café"
     answers = [
         {
