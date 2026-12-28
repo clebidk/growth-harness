@@ -1,0 +1,91 @@
+{
+  "version": "1.0.0",
+  "notes": "Reconciles engines and surfaces named in frameworks/openaeo.md and frameworks/aeo-scout.md. An API surface is a different measurement series from the consumer app.",
+  "engines": [
+    {
+      "id": "chatgpt",
+      "label": "ChatGPT",
+      "openaeo": true,
+      "aeo_scout": true,
+      "surfaces": ["consumer_app", "api"],
+      "default_surface": "consumer_app",
+      "index": "own_web_search"
+    },
+    {
+      "id": "perplexity",
+      "label": "Perplexity",
+      "openaeo": true,
+      "aeo_scout": true,
+      "surfaces": ["consumer_app", "api"],
+      "default_surface": "consumer_app",
+      "index": "own_index_plus_live_fetch"
+    },
+    {
+      "id": "gemini",
+      "label": "Gemini",
+      "openaeo": true,
+      "aeo_scout": true,
+      "surfaces": ["consumer_app", "api"],
+      "default_surface": "consumer_app",
+      "index": "google_search_grounding"
+    },
+    {
+      "id": "claude",
+      "label": "Claude",
+      "openaeo": true,
+      "aeo_scout": false,
+      "surfaces": ["consumer_app", "api"],
+      "default_surface": "consumer_app",
+      "index": "live_web_search_when_used"
+    },
+    {
+      "id": "copilot",
+      "label": "Copilot",
+      "openaeo": true,
+      "aeo_scout": false,
+      "surfaces": ["consumer_app", "api"],
+      "default_surface": "consumer_app",
+      "index": "bing"
+    },
+    {
+      "id": "grok",
+      "label": "Grok",
+      "openaeo": false,
+      "aeo_scout": true,
+      "surfaces": ["consumer_app", "api"],
+      "default_surface": "consumer_app",
+      "index": "x_and_web"
+    },
+    {
+      "id": "google",
+      "label": "Google",
+      "openaeo": true,
+      "aeo_scout": false,
+      "surfaces": ["ai_mode", "ai_overviews", "organic"],
+      "default_surface": "ai_mode",
+      "index": "google"
+    }
+  ],
+  "surface_rules": {
+    "consumer_app": "Required for buyer-visibility scores. Temporary chat, no history, market location.",
+    "api": "Different series from the consumer app. Never mix API and app answers in one visibility total.",
+    "ai_mode": "Google AI Mode tab. Separate from Gemini and from AI Overviews.",
+    "ai_overviews": "Google AI Overviews box. Not shown for every query; absence is recorded, not treated as brand-not-named without a check.",
+    "organic": "Classic Google results used by the general-search workflow, kept out of AI visibility scores."
+  },
+  "minimum_reportable_engines": 2,
+  "weekly_default": [
+    { "engine": "chatgpt", "surface": "consumer_app" },
+    { "engine": "perplexity", "surface": "consumer_app" },
+    { "engine": "gemini", "surface": "consumer_app" },
+    { "engine": "grok", "surface": "consumer_app" }
+  ],
+  "audit_default": [
+    { "engine": "chatgpt", "surface": "consumer_app" },
+    { "engine": "google", "surface": "ai_mode" },
+    { "engine": "gemini", "surface": "consumer_app" },
+    { "engine": "perplexity", "surface": "consumer_app" },
+    { "engine": "claude", "surface": "consumer_app" },
+    { "engine": "copilot", "surface": "consumer_app" }
+  ]
+}

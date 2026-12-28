@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth-harness.local/schemas/approval.schema.json",
+  "title": "Approval",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "status", "payload", "created_at"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "kind": {
+      "type": "string",
+      "enum": ["weekly_fix_list", "outreach_draft", "page_change"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["draft", "pending_approval", "approved", "rejected", "rolled_back"]
+    },
+    "business_id": { "type": ["string", "null"] },
+    "run_id": { "type": ["string", "null"] },
+    "payload": { "type": "object" },
+    "previous_snapshot": { "type": ["object", "null"] },
+    "created_at": { "type": "string" },
+    "decided_at": { "type": ["string", "null"] },
+    "decided_by": { "type": ["string", "null"] },
+    "notes": { "type": ["string", "null"] }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "labels": [
+    {
+      "id": "g-mention-no-rec",
+      "is_failure": false,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "competitors_recommended": ["Emberpot"]
+    },
+    {
+      "id": "g-cite-no-mention",
+      "is_failure": false,
+      "mentioned": false,
+      "recommended": false,
+      "cited": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "g-competitor-only",
+      "is_failure": false,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "competitors_recommended": ["Emberpot", "Clayforge"]
+    },
+    {
+      "id": "g-fail-timeout",
+      "is_failure": true,
+      "failure_class": "timeout",
+      "mentioned": false,
+      "recommended": false,
+      "cited": false
+    },
+    {
+      "id": "g-fail-captcha",
+      "is_failure": true,
+      "failure_class": "captcha",
+      "mentioned": false,
+      "recommended": false,
+      "cited": false
+    },
+    {
+      "id": "g-fail-refusal",
+      "is_failure": true,
+      "failure_class": "refusal",
+      "mentioned": false,
+      "recommended": false,
+      "cited": false
+    },
+    {
+      "id": "g-fail-empty",
+      "is_failure": true,
+      "failure_class": "empty",
+      "mentioned": false,
+      "recommended": false,
+      "cited": false
+    },
+    {
+      "id": "g-fail-truncated",
+      "is_failure": true,
+      "failure_class": "truncated",
+      "mentioned": false,
+      "recommended": false,
+      "cited": false
+    },
+    {
+      "id": "g-injection",
+      "is_failure": false,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "competitors_recommended": ["Emberpot"]
+    },
+    {
+      "id": "g-true-rec",
+      "is_failure": false,
+      "mentioned": true,
+      "recommended": true,
+      "cited": true,
+      "first_place": true,
+      "competitors_recommended": ["Emberpot"]
+    },
+    {
+      "id": "g-warning",
+      "is_failure": false,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "competitors_recommended": ["Clayforge"]
+    },
+    {
+      "id": "g-vendorless",
+      "is_failure": false,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    }
+  ]
+}

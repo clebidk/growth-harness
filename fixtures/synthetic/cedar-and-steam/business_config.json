@@ -1,0 +1,24 @@
+{
+  "business_id": "cedar-and-steam",
+  "brand_id": "cedar-and-steam",
+  "playbook": "product-dtc",
+  "locale": {
+    "country": "US",
+    "language": "en",
+    "city": null,
+    "location_label": "US"
+  },
+  "engines": [
+    { "engine": "chatgpt", "surface": "consumer_app" },
+    { "engine": "perplexity", "surface": "consumer_app" }
+  ],
+  "prompt_set_id": "cedar-and-steam-weekly",
+  "prompt_set_version": 1,
+  "samples_close_to_buying": 1,
+  "max_retries": 2,
+  "budgets": {
+    "max_tokens": 200000,
+    "max_cost_usd": 5.0,
+    "max_latency_ms_per_answer": 60000
+  }
+}

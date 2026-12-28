@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth-harness.local/schemas/answer.schema.json",
+  "title": "Answer",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "run_id",
+    "engine",
+    "surface",
+    "location",
+    "prompt_id",
+    "sample",
+    "state"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "engine": { "type": "string", "minLength": 1 },
+    "surface": { "type": "string", "minLength": 1 },
+    "location": { "type": "string", "minLength": 1 },
+    "prompt_id": { "type": "string", "minLength": 1 },
+    "sample": { "type": "integer", "minimum": 1 },
+    "state": {
+      "type": "string",
+      "enum": ["pending", "collected", "failed", "scored"]
+    },
+    "raw_text": { "type": ["string", "null"] },
+    "cited_urls": { "type": "array", "items": { "type": "string" } },
+    "collected_at": { "type": ["string", "null"] },
+    "failure_class": {
+      "type": ["string", "null"],
+      "enum": [
+        null,
+        "timeout",
+        "refusal",
+        "captcha",
+        "empty",
+        "truncated",
+        "error",
+        "wrong_company"
+      ]
+    },
+    "retry_count": { "type": "integer", "minimum": 0 },
+    "collection_error": { "type": ["string", "null"] }
+  }
+}

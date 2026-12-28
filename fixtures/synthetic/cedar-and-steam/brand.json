@@ -1,0 +1,40 @@
+{
+  "id": "cedar-and-steam",
+  "name": "Cedar & Steam",
+  "aliases": ["Cedar and Steam", "CedarSteam"],
+  "domains": ["cedarandsteam.example"],
+  "business_type": "product-dtc",
+  "sells": "ceramic pour-over kettles and matching drippers for home brewers",
+  "buyers": ["home coffee brewers", "gift shoppers"],
+  "market": { "country": "US", "language": "en", "city": null },
+  "confused_with": [
+    {
+      "name": "Cedar Steam Spa",
+      "domain": "cedarsteamspa.example",
+      "distinguishing_terms": ["spa", "massage", "sauna"]
+    }
+  ],
+  "seed_competitors": [
+    { "name": "Emberpot", "domain": "emberpot.example" },
+    { "name": "Clayforge", "domain": "clayforge.example" },
+    { "name": "Riverkiln", "domain": "riverkiln.example" }
+  ],
+  "banned_job_words": [
+    "kettle",
+    "kettles",
+    "pour-over",
+    "pourover",
+    "dripper",
+    "drippers",
+    "Cedar & Steam",
+    "Cedar and Steam",
+    "CedarSteam",
+    "Emberpot",
+    "Clayforge",
+    "Riverkiln"
+  ],
+  "assumptions": [
+    "Synthetic fixture for tests. Not a real brand.",
+    "Market is the United States, English prompts."
+  ]
+}

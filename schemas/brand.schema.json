@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth-harness.local/schemas/brand.schema.json",
+  "title": "BrandProfile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "aliases",
+    "domains",
+    "business_type",
+    "sells",
+    "buyers",
+    "market",
+    "confused_with",
+    "seed_competitors"
+  ],
+  "properties": {
+    "id": { "type": "string", "minLength": 1, "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "aliases": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "domains": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "business_type": {
+      "type": "string",
+      "enum": ["product-dtc", "service-local", "software-saas"]
+    },
+    "sells": { "type": "string", "minLength": 1 },
+    "buyers": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+    "market": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["country", "language"],
+      "properties": {
+        "country": { "type": "string", "minLength": 2 },
+        "language": { "type": "string", "minLength": 2 },
+        "city": { "type": ["string", "null"] }
+      }
+    },
+    "confused_with": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "distinguishing_terms"],
+        "properties": {
+          "name": { "type": "string" },
+          "domain": { "type": ["string", "null"] },
+          "distinguishing_terms": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    },
+    "seed_competitors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string" },
+          "domain": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "banned_job_words": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "assumptions": { "type": "array", "items": { "type": "string" } }
+  }
+}

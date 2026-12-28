@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://growth-harness.local/schemas/shipped_log.schema.json",
+  "title": "ShippedLogEntry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "fix_id", "approval_id", "shipped_at"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "fix_id": { "type": "string", "minLength": 1 },
+    "approval_id": { "type": "string", "minLength": 1 },
+    "shipped_at": { "type": "string" },
+    "notes": { "type": ["string", "null"] },
+    "fact_ids": { "type": "array", "items": { "type": "string" } },
+    "answer_ids": { "type": "array", "items": { "type": "string" } }
+  }
+}
