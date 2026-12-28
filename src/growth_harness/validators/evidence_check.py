@@ -1,4 +1,4 @@
-"""No action without evidence: every fix cites a valid numbered fact id."""
+"""Every fix cites a valid numbered fact id, and owned fixes rank before third-party ones."""
 
 from __future__ import annotations
 
@@ -8,6 +8,9 @@ from growth_harness.schema import validate_instance
 from growth_harness.validators.result import CheckResult
 
 FACT_ID = __import__("re").compile(r"^fact-[0-9]{2,}$")
+
+# Fixes that depend on someone else saying yes. Every other type is in the client's own hands.
+THIRD_PARTY_TYPES = {"outreach", "community"}
 
 
 def check_evidence(
@@ -41,9 +44,25 @@ def check_evidence(
             elif fact_id not in fact_ids:
                 errors.append(f"{fix.get('id')}: cites unknown fact id {fact_id}")
 
+    errors.extend(_order_errors(fixes))
+
     return CheckResult(
         "evidence-check",
         not errors,
         errors,
         details={"fix_count": len(fixes), "fact_count": len(facts)},
     )
+
+
+def _order_errors(fixes: list[dict[str, Any]]) -> list[str]:
+    """Third-party fixes ranked at or above an owned fix from the same run."""
+    ranked = [fix for fix in fixes if isinstance(fix.get("rank"), int)]
+    last_owned: dict[Any, int] = {}
+    for fix in ranked:
+        if fix.get("type") not in THIRD_PARTY_TYPES:
+            last_owned[fix.get("run_id")] = max(fix["rank"], last_owned.get(fix.get("run_id"), 0))
+    return [
+        f"{fix.get('id')}: {fix['type']} depends on a third party; rank it after every owned fix"
+        for fix in ranked
+        if fix.get("type") in THIRD_PARTY_TYPES and fix["rank"] <= last_owned.get(fix.get("run_id"), 0)
+    ]

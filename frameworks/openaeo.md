@@ -198,9 +198,11 @@ From [knowledge/method/deciding-what-to-fix.md](https://github.com/wespreadjam/o
 | community | a cited forum thread or video where the brand is a genuine answer |
 | technical | crawler blocks, bot challenges, copy missing from HTML, duplicate URLs, dead cited URLs |
 
+The harness adds one type, `profile`, for accounts and feeds the client runs, and ranks outreach and community after everything the client controls ([owned-first.md](owned-first.md)).
+
 **Rules that keep a fix list honest:** name who wins and why; quote a number that appears in a fact; scope claims exactly; check existing pages before proposing new ones; match page type to the question; "read but lost" means positioning; outreach goes to neutral parties, never competitors; say where the target page stands; use the brand's own facts; one deliverable per action; fit the product; correct stale figures at the source first.
 
-**Ranking:** by how many answers and buyer-intent prompts an action can move, weighted by how cited the sources are, with prompts close to buying (alternatives, vs, pricing) weighted above general ones.
+**Ranking:** by how many answers and buyer-intent prompts an action can move, weighted by how cited the sources are, with prompts close to buying (alternatives, vs, pricing) weighted above general ones. In the harness this order applies within owned fixes first, then within third-party ones.
 
 **When the right answer is no new content:** if the brand already wins a topic, do nothing there.
 

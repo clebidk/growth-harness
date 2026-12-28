@@ -11,6 +11,7 @@ These contracts follow [frameworks/openaeo.md](../frameworks/openaeo.md), [frame
 - Branded prompts stay out of every visibility number.
 - Collection failures (timeout, refusal, captcha, empty, truncated, error, wrong-company) are failures. They are never scored as "brand not named".
 - No action without evidence: every fix cites at least one numbered fact id.
+- Owned first: fixes the client controls rank before fixes that need a third party ([frameworks/owned-first.md](../frameworks/owned-first.md)).
 - Hold prompt ids, prompt text, engines, surfaces, login state, location, and scoring method constant across comparable runs.
 - Movement inside the noise floor is not movement.
 - Ask before anything that costs money, posts publicly, sends email, or changes a live site.
@@ -110,9 +111,9 @@ Discover --> Ask --> Score --> Diagnose --> Fix --> Rerun
 
 **Outputs.** Ranked draft fix list, outreach drafts, approval-queue items.
 
-**Pass.** `evidence-check` confirms every fix cites a valid fact id. Outreach stays a draft to a neutral publisher.
+**Pass.** `evidence-check` confirms every fix cites a valid fact id and owned fixes rank first. Outreach stays a draft to a neutral publisher.
 
-**Fail.** Missing or unknown fact id. Any automatic send, post, publish, or merge.
+**Fail.** Missing or unknown fact id. A third-party fix ranked above an owned one. Any automatic send, post, publish, or merge.
 
 **Retry.** Revise drafts. Rejected items stay rejected until a new draft is opened.
 

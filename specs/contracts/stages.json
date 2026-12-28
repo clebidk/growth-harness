@@ -161,12 +161,14 @@
       ],
       "pass_checks": [
         "evidence-check: every fix cites at least one valid fact id",
+        "evidence-check: fixes the client controls rank before outreach and community fixes",
         "weekly list has three to seven items unless the audit list is explicitly larger",
         "outreach is a draft to a neutral publisher"
       ],
       "fail_checks": [
         "a fix with no fact id",
         "a fix citing an unknown fact id",
+        "a third-party fix ranked above an owned one",
         "any send, post, publish, or merge without approval"
       ],
       "retry": {

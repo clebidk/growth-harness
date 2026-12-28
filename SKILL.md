@@ -16,6 +16,7 @@ Nothing is sent, posted, published, emailed, or merged without the owner's expli
    - `software-saas` → [`playbooks/software-saas.md`](playbooks/software-saas.md)
 4. Load a framework only when the stage needs it:
    - Discover / Score / Diagnose / Fix → [`frameworks/openaeo.md`](frameworks/openaeo.md)
+   - Fix, before ranking anything → [`frameworks/owned-first.md`](frameworks/owned-first.md)
    - Weekly Ask / Rerun → [`frameworks/aeo-scout.md`](frameworks/aeo-scout.md)
    - General search pages → [`frameworks/general-search-pages.md`](frameworks/general-search-pages.md)
 5. Copy a template only when writing a human worksheet:
@@ -54,6 +55,7 @@ For a real client, use `--client <folder>` instead of `--db` and the file flags.
 - Headline ranks need at least 30 eligible answers.
 - Movement inside the noise floor is not movement.
 - Every fix cites a numbered fact id.
+- Fixes the client controls rank before outreach and community fixes.
 
 ## Approval queue
 

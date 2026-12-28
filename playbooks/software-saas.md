@@ -46,15 +46,23 @@ Check claims about pricing and plan limits, free tier, integrations, supported p
 - llms.txt current, with every link resolving.
 - Pricing in text with structured data.
 
-## Fix types, in rough priority order
+## Fix types, in priority order
+
+Work through what the client controls before asking anyone else ([owned-first.md](../frameworks/owned-first.md)).
+
+**The client controls**
 
 1. **Fix facts and stale docs:** one wording per fact, remove deprecated flags and old names.
 2. **Technical:** crawler access, HTML content, dead cited URLs, redirects after renames or rebuilds.
 3. **Buyer-question answer pages:** titled as the buyer's exact question.
 4. **Honest comparison and alternatives pages:** against the competitors that lead AI answers, with facts for the brand too.
-5. **Third-party placement:** independent lists, benchmarks, directories, and registries the answers cite.
-6. **Developer-tool execution:** docs a coding agent can install from, agent-facing surfaces, and listings in registries.
-7. **Original data:** benchmarks or category pricing breakdowns that others cite; never invented.
+5. **Developer-tool execution:** docs a coding agent can install from, agent-facing surfaces, and listings in registries.
+6. **Original data:** benchmarks or category pricing breakdowns that others cite; never invented.
+
+**Others control, later**
+
+7. **Third-party placement:** independent lists, benchmarks and directories the answers cite.
+8. **Community:** genuine, disclosed answers in cited threads.
 
 ## Weekly loop
 
