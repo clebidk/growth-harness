@@ -37,7 +37,8 @@
         "required": ["engine", "surface"],
         "properties": {
           "engine": { "type": "string" },
-          "surface": { "type": "string" }
+          "surface": { "type": "string" },
+          "model": { "type": "string" }
         }
       }
     },

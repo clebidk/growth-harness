@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -25,9 +28,12 @@ from growth_harness.observability.trace import audit_trail
 from growth_harness.paths import fixtures_dir, repo_root
 from growth_harness.runner.adapters import ImportCollector
 from growth_harness.runner.collectors import FixtureCollector
+from growth_harness.runner.live import ENGINES, build_collector, plan, problems, series, with_models
 from growth_harness.runner.search_console import import_search_console
 from growth_harness.runner.site_checks import check_directory, check_site, http_fetch
 from growth_harness.runner.weekly import WeeklyRunner
+from growth_harness.runner.answer_files import save_answers
+from growth_harness.runner.worksheet import build_worksheet, load_answers, missing_answers
 from growth_harness.schema import SCHEMA_FILES, check_all_schemas, load_json, validate_instance
 from growth_harness.scoring.baseline import score_answer
 from growth_harness.scoring.claude_client import ClaudeJudgeClient
@@ -92,14 +98,31 @@ def main(argv: list[str] | None = None) -> int:
     import_p.add_argument("--db", required=True)
     import_p.add_argument("--in", dest="infile", required=True)
 
-    weekly = sub.add_parser("weekly", help="Run or resume the weekly loop with the fixture collector")
+    weekly = sub.add_parser("weekly", help="Run or resume the weekly loop; uses synthetic answers unless told otherwise")
     _database_argument(weekly)
     weekly.add_argument("--config", help="Required unless --client is given")
     weekly.add_argument("--brand", help="Required unless --client is given")
     weekly.add_argument("--prompt-set", help="Required unless --client is given")
     weekly.add_argument("--run-id")
     weekly.add_argument("--resume")
-    weekly.add_argument("--answers", help="Replay recorded answers from a JSON file instead of the fixture")
+    weekly.add_argument("--answers", help="Use recorded answers from a filled answer sheet or a folder of .md answers")
+    weekly.add_argument("--live", action="store_true", help="Ask the assistants that are not in --answers. Can cost money")
+    weekly.add_argument("--max-cost-usd", type=float, help="Most this run may spend in total. Required with --live")
+
+    sheet = sub.add_parser("worksheet", help="Make a page for copying answers from the real apps by hand. Free")
+    sheet.add_argument("folder", help="Client folder")
+    sheet.add_argument("--engines", nargs="+", help="Default: the apps that cannot be collected automatically")
+    sheet.add_argument("--label", default=date.today().isoformat(), help="Name of this round; default is today's date")
+    sheet.add_argument("--out", help="Default: data/worksheet-LABEL.html in the client folder")
+
+    files = sub.add_parser("save-answers", help="Save a filled answer sheet as one .md file per answer. Free")
+    files.add_argument("folder", help="Client folder")
+    files.add_argument("answers", help="The file downloaded from the answer sheet")
+    files.add_argument("--label", help="Name of this round; default is the sheet's own label")
+
+    live = sub.add_parser("live-check", help="Show what a live run would ask and cost, and what is missing. Free")
+    live.add_argument("folder", help="Client folder")
+    live.add_argument("--ask", help="Ask every assistant this one question and print the answers. API calls are paid. Saves nothing")
 
     client = sub.add_parser("client", help="Set up or check one client's private folder")
     client_sub = client.add_subparsers(dest="client_command", required=True)
@@ -195,8 +218,8 @@ def _database_argument(parser: argparse.ArgumentParser, flag: str = "--db") -> N
 def _with_client(args: argparse.Namespace) -> int:
     folder = ClientFolder(args.client)
     database = str(folder.open())
-    if args.command == "weekly" and not args.answers:
-        raise ValueError("a client run needs --answers; the synthetic fixture must not enter a client's record")
+    if args.command == "weekly" and not (args.answers or args.live):
+        raise ValueError("a client run needs --live or --answers; the synthetic fixture must not enter a client's record")
     if args.command in {"weekly", "score-tally"}:
         given = [name for name in ("brand", "config", "prompt_set") if getattr(args, name, None)]
         if given:
@@ -326,6 +349,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _store_cmd(args)
     if args.command == "client":
         return _client(args)
+    if args.command == "worksheet":
+        return _worksheet(args)
+    if args.command == "save-answers":
+        return _save_answers(args)
+    if args.command == "live-check":
+        return _live_check(args)
     if args.command == "weekly":
         return _weekly(args)
     if args.command == "approve":
@@ -407,22 +436,155 @@ def _site_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _worksheet(args: argparse.Namespace) -> int:
+    folder = ClientFolder(args.folder)
+    errors = folder.check()
+    if errors:
+        raise ValueError("; ".join(errors))
+    if not folder.prompt_set_path.exists():
+        raise ValueError(f"{folder.root} has no prompt_set.json yet")
+    config = load_json(folder.config_path)
+    apps = [engine for engine in config["engines"] if engine["surface"] == "consumer_app"]
+    names = args.engines or [engine["engine"] for engine in apps if series(engine) not in ENGINES]
+    not_apps = [name for name in names if name not in {engine["engine"] for engine in apps}]
+    if not_apps:
+        raise ValueError(f"the settings do not collect these from the app: {', '.join(not_apps)}")
+    prompt_set = load_json(folder.prompt_set_path)
+    out = Path(args.out) if args.out else folder.root / "data" / f"worksheet-{args.label}.html"
+    if out.resolve().is_relative_to(repo_root()):
+        raise ValueError("client questions must stay out of the harness repository, which is public")
+    page = build_worksheet(load_json(folder.brand_path), config, prompt_set, names, args.label)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    _print({"ok": True, "page": str(out), "engines": names, "answers": len(names) * len(prompt_set["prompts"])})
+    return 0
+
+
+def _save_answers(args: argparse.Namespace) -> int:
+    folder = ClientFolder(args.folder)
+    errors = folder.check()
+    if errors:
+        raise ValueError("; ".join(errors))
+    config, prompt_set = load_json(folder.config_path), load_json(folder.prompt_set_path)
+    source = Path(args.answers)
+    records = load_answers(source, config, prompt_set)
+    expected = {(series(engine), prompt["id"]) for engine in config["engines"] for prompt in prompt_set["prompts"]}
+    unknown = [f"{r['engine']} {r['prompt_id']}" for r in records if (series(r), r["prompt_id"]) not in expected]
+    if unknown:
+        raise ValueError(f"not in this client's settings and questions: {', '.join(unknown[:10])}")
+    content = load_json(source)
+    label = args.label or (content.get("label") if isinstance(content, dict) else None)
+    if not label or not re.fullmatch(r"[\w-][\w .-]*", label):
+        raise ValueError("pass --label with a plain name for this round, such as baseline-1")
+    head = {
+        "business_id": config["business_id"],
+        "prompt_set_id": prompt_set["id"],
+        "prompt_set_version": prompt_set["version"],
+    }
+    out = folder.root / "answers" / label
+    saved = save_answers(records, head, out)
+    _print({
+        "ok": True,
+        "folder": str(out),
+        "saved": len(saved),
+        "missing": missing_answers(records, config["engines"], prompt_set),
+    })
+    return 0
+
+
+def _live_check(args: argparse.Namespace) -> int:
+    folder = ClientFolder(args.folder)
+    errors = folder.check()
+    if errors:
+        raise ValueError("; ".join(errors))
+    config = load_json(folder.config_path)
+    questions = load_json(folder.prompt_set_path)["prompts"] if folder.prompt_set_path.exists() else []
+    by_hand = [e for e in config["engines"] if e["surface"] == "consumer_app" and series(e) not in ENGINES]
+    automatic = [e for e in config["engines"] if e not in by_hand]
+    found = problems(automatic, config["locale"], os.environ)
+    if not questions:
+        found.append("no prompt_set.json yet")
+    estimate = plan(automatic, len(questions))
+    for limit, needed in (("max_tokens", "estimated_tokens"), ("max_cost_usd", "estimated_usd")):
+        if estimate[needed] > config["budgets"][limit]:
+            found.append(f"settings limit {limit} {config['budgets'][limit]} is below the estimate of {estimate[needed]}")
+    report = {"ready": not found, "problems": found, "copy_by_hand": [e["engine"] for e in by_hand], **estimate}
+    if args.ask:
+        engines = with_models(automatic)
+        collector = build_collector(
+            engines, config["locale"], os.environ, timeout_s=config["budgets"]["max_latency_ms_per_answer"] / 1000
+        )
+        report["asked"] = args.ask
+        report["results"] = []
+        for engine in engines:
+            try:
+                result = collector.collect(
+                    prompt={"id": "live-check", "text": args.ask},
+                    engine=engine["engine"],
+                    surface=engine["surface"],
+                    location=config["locale"]["location_label"],
+                    sample=1,
+                )
+            except Exception as exc:  # noqa: BLE001 - one broken assistant must not hide the others
+                result = {"collection_error": f"{type(exc).__name__}: {exc}"}
+            report["results"].append({**engine, **result})
+    _print(report)
+    failed = any(result.get("collection_error") for result in report.get("results", []))
+    return 1 if found or failed else 0
+
+
 def _weekly(args: argparse.Namespace) -> int:
     if not (args.brand and args.config and args.prompt_set):
         raise ValueError("weekly needs --brand, --config and --prompt-set, or --client")
+    config = load_json(Path(args.config))
+    if args.live:
+        if args.max_cost_usd is None:
+            raise ValueError("--live can spend money: pass --max-cost-usd (live-check shows an estimate)")
+        if args.max_cost_usd > config["budgets"]["max_cost_usd"]:
+            raise ValueError(f"--max-cost-usd is above the {config['budgets']['max_cost_usd']} limit in the settings")
+        config["engines"] = with_models(config["engines"])
+    elif args.max_cost_usd is not None:
+        raise ValueError("--max-cost-usd only applies to --live")
+    prompt_set = load_json(Path(args.prompt_set))
+    records = load_answers(Path(args.answers), config, prompt_set) if args.answers else []
+    recorded = {series(record) for record in records}
     store = Store(args.db)
+    if args.answers:
+        expected = [engine for engine in config["engines"] if not args.live or series(engine) in recorded]
+        missing = missing_answers(records, expected, prompt_set)
+        if missing:
+            raise ValueError(f"{len(missing)} answers are missing from {args.answers}: {', '.join(missing[:10])}")
+    if args.live:
+        # A resumed run keeps the assistants and models it started with.
+        resumed = store.get_run(args.resume) if args.resume else None
+        engines = resumed["engines"] if resumed else config["engines"]
+        to_ask = [engine for engine in engines if series(engine) not in recorded]
+        if not to_ask:
+            raise ValueError("every assistant is already in --answers; leave out --live")
+        collector = build_collector(
+            to_ask,
+            config["locale"],
+            os.environ,
+            timeout_s=config["budgets"]["max_latency_ms_per_answer"] / 1000,
+        )
+        collector.providers.update({name: ImportCollector(records).collect for name in recorded})
+    else:
+        collector = ImportCollector(records) if args.answers else FixtureCollector()
     runner = WeeklyRunner(
         store,
-        ImportCollector.from_file(Path(args.answers)) if args.answers else FixtureCollector(),
+        collector,
         brand=load_json(Path(args.brand)),
-        prompt_set=load_json(Path(args.prompt_set)),
-        config=load_json(Path(args.config)),
+        prompt_set=prompt_set,
+        config=config,
         baseline=getattr(args, "baseline", None),
     )
+    capped = {**config, "budgets": {**config["budgets"], "max_cost_usd": args.max_cost_usd}} if args.live else config
     if args.resume:
+        runner.config = capped
         run = runner.resume(args.resume)
     else:
         started = runner.start_run(args.run_id)
+        runner.config = capped  # the client's saved settings keep their own limit
         run = runner.execute(started["id"])
     _print(
         {

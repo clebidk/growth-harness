@@ -29,7 +29,7 @@ growth-harness = "growth_harness.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-growth_harness = ["py.typed"]
+growth_harness = ["py.typed", "runner/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

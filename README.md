@@ -73,7 +73,7 @@ growth-harness weekly --db /tmp/cedar.db \
   --prompt-set fixtures/synthetic/cedar-and-steam/prompt_set.v1.json
 ```
 
-The weekly command uses a synthetic fixture collector. It does not call live engines, send outreach, or publish pages. Stage contracts: [specs/stage-contracts.md](specs/stage-contracts.md). Agent entry point: [SKILL.md](SKILL.md).
+By default the weekly command uses a synthetic fixture collector and calls no live engines. It never sends outreach or publishes pages. Stage contracts: [specs/stage-contracts.md](specs/stage-contracts.md). Agent entry point: [SKILL.md](SKILL.md).
 
 ### Beyond the fixture
 
@@ -81,6 +81,7 @@ Every command below is offline and free unless a flag says otherwise.
 
 ```bash
 growth-harness weekly ... --answers answers.json      # replay answers you recorded elsewhere
+growth-harness weekly ... --live --max-cost-usd 0     # asks the real assistants, free sources only
 growth-harness site-check --dir saved-site/           # robots.txt, llms.txt and *.html from disk
 growth-harness site-check --url https://example.com --page / --allow-network
 growth-harness gsc-import --csv Queries.csv --brand brand.json
@@ -91,7 +92,7 @@ growth-harness approve export-outreach --db g.db --id appr-...
 growth-harness attribute --db g.db --before run-1 --after run-2
 ```
 
-- **Live collection**: `LiveCollector` in `runner/adapters.py` takes provider functions you supply. It is a dry run unless `allow_live=True`, and the repo ships no provider. Before each call the runner checks that the call's declared maximum cost fits the budget.
+- **Live collection**: see [below](#live-collection). `LiveCollector` in `runner/adapters.py` also takes provider functions of your own.
 - **LLM judge**: install with `pip install -e ".[judge]"`, then `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. `GROWTH_HARNESS_JUDGE_MODEL` picks the model. The default cap is $0, which blocks every call.
 - **Attribution** reports association, not cause. Read each delta next to the untargeted answers and the noise floor.
 
@@ -103,7 +104,9 @@ Client data never goes in this repository, which is public. Each client gets a f
 growth-harness client init ../client-acme --brand brand.json --config business_config.json --prompt-set prompt_set.json
 growth-harness client check ../client-acme
 growth-harness client lock ../client-acme
-growth-harness weekly --client ../client-acme --answers answers.json
+growth-harness live-check ../client-acme              # free: calls, estimated cost, missing keys
+growth-harness worksheet ../client-acme               # a page for copying the other answers by hand
+growth-harness weekly --client ../client-acme --live --max-cost-usd 0 --answers answers.json
 growth-harness score-tally --client ../client-acme --run run-...
 growth-harness approve list --client ../client-acme
 ```
@@ -114,7 +117,61 @@ growth-harness approve list --client ../client-acme
 - A run is refused when the brand, questions and settings belong to different clients, when the database holds another client's data, or when the run id is already used.
 - `client lock` records what the baseline measures in `baselines.json`: the questions, the scoring version, the brand's names, domains and competitors, the assistants, and the location. `weekly --client` refuses to run before that, or after any of it changes.
 - To change something on purpose, run `client lock --new-baseline --reason "..."`. Changed questions also need a higher version number. Runs from different baselines can't be compared with `attribute` or resumed into each other.
-- `weekly --client` requires `--answers`, so synthetic fixture answers cannot enter a client's record.
+- `weekly --client` requires `--live` or `--answers`, so synthetic fixture answers cannot enter a client's record.
+
+### Live collection
+
+Answers come from the real apps for free, or from paid APIs. The client's `engines` setting picks where each one comes from.
+
+**A run for $0**
+
+1. `live-check FOLDER` lists what is collected automatically, what is copied by hand, and any missing key.
+2. `worksheet FOLDER` writes one HTML page for the apps nothing reads for free. It copies each question, opens the app, takes the pasted answer and sources, and saves progress in the browser. `--engines` picks other assistants, for example all five. Download the answers file when it is done.
+3. `weekly --client FOLDER --live --max-cost-usd 0 --answers answers.json` takes the assistants in the file from the file, asks the others live, and scores the whole set. It refuses to start if an answer is missing. Leave out `--live` when every answer is in the file.
+
+`save-answers FOLDER answers.json` also keeps each answer as its own page, `answers/LABEL/ENGINE/QUESTION.md` in the client's repository. `--answers` takes that folder too, and scores it the same as the downloaded file. The header has one JSON value per line, and everything below it is the answer word for word:
+
+```markdown
+---
+business_id: "acme"
+prompt_set_id: "acme-weekly"
+prompt_set_version: 1
+engine: "chatgpt"
+surface: "consumer_app"
+prompt_id: "cat-01"
+question: "best kettle for home"
+sample: 1
+model: "Free, signed out"
+collected_at: "2026-01-02T03:04:05+00:00"
+collected_by: "hand"
+collection_error: null
+cited_urls: ["https://example.com/kettles"]
+---
+
+The answer, word for word.
+```
+
+| Engine and surface | Source | Key, as an environment variable |
+|---|---|---|
+| `chatgpt:consumer_app`, `gemini:consumer_app` | The real app, read by the Bright Data scraping service. 5,000 answers a month are free. | `BRIGHTDATA_API_KEY` |
+| `perplexity:consumer_app`, `claude:consumer_app`, `grok:consumer_app` | The real app, by hand with `worksheet` | none |
+| `chatgpt:api` | Paid. OpenAI API, model `chat-latest` | `OPENAI_API_KEY` |
+| `gemini:api` | Paid. Gemini API with Google Search | `GEMINI_API_KEY` |
+| `perplexity:api` | Paid. Perplexity Agent API, effort `fast` | `PERPLEXITY_API_KEY` |
+| `claude:api` | Paid. Claude API, needs the `judge` extra | `ANTHROPIC_API_KEY` |
+| `grok:api` | Paid. xAI API | `XAI_API_KEY` |
+
+- Keep no money in the Bright Data account. It then stops at the free allowance instead of charging, and the run pauses.
+- Do not let a bot or an agent ask the questions in the apps unless the owner has accepted the risk. The terms of ChatGPT, Claude, Perplexity and Grok, read on 2026-12-28, forbid automated access or extraction, and accounts can be suspended. Gemini's `robots.txt` closes its chat pages to automated tools. An agent can save, check and score answers a person has pasted.
+- Copy by hand the same way every time: signed out or in a private chat, a new chat per question, the same plan. The page asks for the model and plan and saves them with each answer.
+- App and API answers are different series. `score-tally` reports each one under `by_series` and blocks a headline when a run mixes them.
+- Scraping an app may break that app's terms. Decide that per client before using the scraping service. A person asking and pasting avoids automated access, but read each app's terms: Perplexity's also restrict collecting its content by hand.
+- `live-check FOLDER --ask "a question"` asks every automatic source once and saves nothing. It costs money only for the API sources.
+- `--max-cost-usd` is required with `--live`. It caps the whole run, including earlier parts of a resumed one, and cannot exceed the client's own limit. The last call can go slightly over, because search results have no fixed size.
+- `max_tokens` in the settings counts search results too. Allow about 15,000 per API answer.
+- A bad key, an empty balance or an unknown model pauses the run without marking answers as failed. Fix it and use `--resume RUN_ID`.
+- Prices and model names were read on 2026-12-28 and are in `ENGINES`. Changing a model starts a new series.
+- The scraping service and the Gemini API cannot ask from a city. The Gemini API also takes no country, so its answers depend on where the command runs.
 
 Changing how answers are scored means raising `SCORER_ID` in `scoring/baseline.py`, which asks every client for a new baseline. `tests/test_scoring_version.py` fails when the scoring code changes, as a reminder to decide.
 

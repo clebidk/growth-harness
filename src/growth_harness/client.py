@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from growth_harness.paths import repo_root
+from growth_harness.runner.live import with_models
 from growth_harness.schema import load_json, validate_instance
 from growth_harness.scoring.baseline import SCORER_ID
 from growth_harness.store import Store
@@ -152,7 +153,7 @@ class ClientFolder:
                 key: brand.get(key) or []
                 for key in ("name", "aliases", "domains", "confused_with", "seed_competitors")
             },
-            "assistants": sorted(config["engines"], key=lambda engine: json.dumps(engine, sort_keys=True)),
+            "assistants": sorted(with_models(config["engines"]), key=lambda engine: json.dumps(engine, sort_keys=True)),
             "locale": config["locale"],
         }
 

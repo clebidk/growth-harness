@@ -61,6 +61,11 @@
               "ai_overviews",
               "organic"
             ]
+          },
+          "model": {
+            "type": "string",
+            "minLength": 1,
+            "description": "API surfaces only. A different model starts a new series."
           }
         }
       }

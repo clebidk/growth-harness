@@ -1,4 +1,5 @@
 import copy
+import dataclasses
 import json
 from concurrent.futures import ThreadPoolExecutor
 
@@ -8,6 +9,7 @@ from growth_harness.cli import main
 from growth_harness.client import ClientFolder
 from growth_harness.paths import repo_root
 from growth_harness.runner.collectors import FixtureCollector
+from growth_harness.runner.live import ENGINES
 from growth_harness.runner.weekly import WeeklyRunner
 from growth_harness.store import Store
 
@@ -123,7 +125,7 @@ def test_folder_rules(tmp_path, make, capsys):
 def test_synthetic_answers_never_enter_a_client_record(tmp_path, make, capsys):
     folder = ClientFolder.init(tmp_path / "a", *make("a"))
     assert main(["weekly", "--client", str(folder.root)]) == 2
-    assert "needs --answers" in capsys.readouterr().err
+    assert "needs --live or --answers" in capsys.readouterr().err
     assert not folder.record_path.exists()
 
 
@@ -226,3 +228,13 @@ def test_frozen_questions_cannot_be_overwritten_in_the_store(tmp_path, prompt_se
         changed["prompts"][0]["text"] = "best small kettle"
         with pytest.raises(ValueError, match="is frozen"):
             store.put_prompt_set(changed)
+
+
+def test_a_new_default_model_needs_a_new_baseline(tmp_path, make, monkeypatch):
+    brand, config, prompt_set = make("a")
+    folder = ClientFolder.init(
+        tmp_path / "a", brand, {**config, "engines": [{"engine": "grok", "surface": "api"}]}, prompt_set
+    )
+    assert folder.lock()["measures"]["assistants"][0]["model"] == ENGINES["grok:api"].model
+    monkeypatch.setitem(ENGINES, "grok:api", dataclasses.replace(ENGINES["grok:api"], model="newer"))
+    assert "assistants changed" in folder.baseline_problem()

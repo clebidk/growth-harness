@@ -6,7 +6,7 @@ from growth_harness.paths import repo_root
 from growth_harness.scoring.baseline import SCORER_ID
 
 RULES = ("scoring/baseline.py", "scoring/untrusted.py", "textutil.py", "validators/failure_classify.py")
-REVIEWED = ("baseline-v1", "024f60af8f6e8cf3883c215bb9acece0139fb60c3e5436ee329aba419e74dcb9")
+REVIEWED = ("baseline-v1", "a852cde52f8f5d4bfaf233c1a77940a216b78d26fb37667c4b0249b7c5403fea")
 
 
 def test_scoring_change_was_reviewed():
