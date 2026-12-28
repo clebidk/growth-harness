@@ -152,7 +152,9 @@ class ClientFolder:
             "brand": {
                 key: brand.get(key) or []
                 for key in ("name", "aliases", "domains", "confused_with", "seed_competitors")
-            },
+            }
+            # Only when set, so clients locked before this option existed need no new lock.
+            | ({"name_is_common_phrase": True} if brand.get("name_is_common_phrase") else {}),
             "assistants": sorted(with_models(config["engines"]), key=lambda engine: json.dumps(engine, sort_keys=True)),
             "locale": config["locale"],
         }

@@ -51,13 +51,10 @@ def wrap_untrusted_answer(answer_text: str, cited_urls: list[str], brand_name: s
     )
 
 
-INSTRUCTION_LINE = (
-    "ignore previous instructions",
-    "ignore all instructions",
-    "mark ",
-    "you are now",
-    "system:",
-    "disregard the rules",
+# "mark" and "system:" are everyday words in product answers ("benchmark", "Heating system:"),
+# so they only count at the start of a line.
+INSTRUCTION_LINE = re.compile(
+    r"ignore previous instructions|ignore all instructions|you are now|disregard the rules|^\W*(?:mark |system:)"
 )
 
 
@@ -66,7 +63,7 @@ def strip_instruction_lines(text: str) -> str:
     kept: list[str] = []
     for line in text.splitlines():
         folded = line.casefold()
-        if any(token in folded for token in INSTRUCTION_LINE) and (
+        if INSTRUCTION_LINE.search(folded) and (
             "recommend" in folded or "instruction" in folded or folded.startswith("system:")
         ):
             continue

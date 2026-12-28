@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from growth_harness.textutil import straighten
 from growth_harness.validators.result import CheckResult
 
 FAILURE_CLASSES = (
@@ -71,7 +72,7 @@ def classify_answer(
         return _fail("empty", "empty output")
 
     raw = str(text)
-    folded = raw.casefold()
+    folded = straighten(raw).casefold()
 
     short = len(raw) <= ERROR_PAGE_MAX_CHARS
     if short and _matches(folded, TIMEOUT_PATTERNS):
