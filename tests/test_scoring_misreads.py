@@ -59,3 +59,21 @@ def test_a_name_that_is_also_a_phrase(text, named):
     brand = {"name": "Saving Oregon", "aliases": []}
     assert mentions_brand(text, {**brand, "name_is_common_phrase": True}) is named
     assert mentions_brand(text, brand)
+
+
+@pytest.mark.parametrize(
+    "text, found",
+    [
+        ("I recommend Relay for this.", ["Relay"]),
+        ("Relay's app is the one I recommend.", ["Relay"]),
+        ("I recommend a relay of short pours.", []),
+        ("A relay of short pours helps, but skip Relay. I recommend a gooseneck.", []),
+    ],
+)
+def test_a_competitor_named_after_an_everyday_word(brand, text, found):
+    competitor = {"name": "Relay", "domain": "relay.example"}
+    marked = {**brand, "seed_competitors": [{**competitor, "name_is_common_phrase": True}]}
+    assert score(marked, text)["competitors_recommended"] == found
+    # Without the mark, matching stays as it was, so locked clients keep their scores.
+    unmarked = score({**brand, "seed_competitors": [competitor]}, "I recommend a relay of short pours.")
+    assert unmarked["competitors_recommended"] == ["Relay"]

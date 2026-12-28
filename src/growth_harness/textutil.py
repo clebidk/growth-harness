@@ -31,6 +31,15 @@ def contains_phrase(text: str, phrase: str) -> bool:
     return re.search(pattern, haystack) is not None
 
 
+def exact_name_pattern(name: str) -> str:
+    return r"(?<!\w)" + re.escape(name) + r"(?!\w)"
+
+
+def contains_exact_name(text: str, name: str) -> bool:
+    """For a competitor whose name is an everyday word: "Relay" counts and "relay" doesn't."""
+    return re.search(exact_name_pattern(name), strip_urls(text)) is not None
+
+
 def brand_names(brand: dict) -> list[str]:
     names = [brand["name"], *brand.get("aliases", [])]
     # Longest first so "Cedar & Steam" wins over shorter aliases.

@@ -69,7 +69,11 @@
         "required": ["name"],
         "properties": {
           "name": { "type": "string" },
-          "domain": { "type": ["string", "null"] }
+          "domain": { "type": ["string", "null"] },
+          "name_is_common_phrase": {
+            "type": "boolean",
+            "description": "The name is also an everyday word, such as Relay. Only the exact capitals count."
+          }
         }
       }
     },
