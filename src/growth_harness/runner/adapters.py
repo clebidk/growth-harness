@@ -8,7 +8,7 @@ from typing import Any, Callable
 from growth_harness.schema import load_json
 
 # A provider asks one engine or SERP API one prompt and returns raw_text, cited_urls,
-# tokens, cost_usd and latency_ms. The harness ships none, so it cannot spend money.
+# tokens, cost_usd and latency_ms. The ones that spend money are in runner/live.py.
 Provider = Callable[..., dict[str, Any]]
 
 

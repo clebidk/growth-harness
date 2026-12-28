@@ -62,6 +62,11 @@ def tally_scores(
         and len(engines_citing) >= 2
     )
 
+    surfaces = sorted({answer["surface"] for answer, _ in eligible})
+    blockers = _headline_blockers(denom, cited, citation_share, engines_citing, headline_floor)
+    if len(surfaces) > 1:
+        blockers.append(f"totals mix surfaces ({', '.join(surfaces)}); read by_series instead")
+
     details = {
         "eligible_answers": denom,
         "excluded_branded": excluded_branded,
@@ -72,13 +77,25 @@ def tally_scores(
         "first_place": _rate(first_place, denom),
         "vendorless": _rate(vendorless, denom),
         "engines_citing_brand": engines_citing,
-        "headline_rank_allowed": headline_ok,
+        "headline_rank_allowed": headline_ok and len(surfaces) < 2,
         "headline_floor": headline_floor,
-        "headline_blockers": _headline_blockers(
-            denom, cited, citation_share, engines_citing, headline_floor
-        ),
+        "headline_blockers": blockers,
+        "by_series": _by_series(eligible),
     }
     return CheckResult("score-tally", not errors, errors, details=details)
+
+
+def _by_series(eligible: list[tuple[dict[str, Any], dict[str, Any]]]) -> dict[str, Any]:
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for answer, score in eligible:
+        groups.setdefault(f"{answer['engine']}:{answer['surface']}", []).append(score)
+    return {
+        name: {
+            label: _rate(sum(1 for score in scores if score[field]), len(scores))
+            for label, field in (("mention", "mentioned"), ("recommendation", "recommended"), ("citation", "cited"))
+        }
+        for name, scores in sorted(groups.items())
+    }
 
 
 def _rate(count: int, denom: int) -> dict[str, Any]:

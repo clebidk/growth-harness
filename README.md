@@ -73,7 +73,7 @@ growth-harness weekly --db /tmp/cedar.db \
   --prompt-set fixtures/synthetic/cedar-and-steam/prompt_set.v1.json
 ```
 
-The weekly command uses a synthetic fixture collector. It does not call live engines, send outreach, or publish pages. Stage contracts: [specs/stage-contracts.md](specs/stage-contracts.md). Agent entry point: [SKILL.md](SKILL.md).
+By default the weekly command uses a synthetic fixture collector and calls no live engines. It never sends outreach or publishes pages. Stage contracts: [specs/stage-contracts.md](specs/stage-contracts.md). Agent entry point: [SKILL.md](SKILL.md).
 
 ### Beyond the fixture
 
@@ -81,6 +81,7 @@ Every command below is offline and free unless a flag says otherwise.
 
 ```bash
 growth-harness weekly ... --answers answers.json      # replay answers you recorded elsewhere
+growth-harness weekly ... --live --max-cost-usd 5     # paid: asks the real assistants
 growth-harness site-check --dir saved-site/           # robots.txt, llms.txt and *.html from disk
 growth-harness site-check --url https://example.com --page / --allow-network
 growth-harness gsc-import --csv Queries.csv --brand brand.json
@@ -91,7 +92,7 @@ growth-harness approve export-outreach --db g.db --id appr-...
 growth-harness attribute --db g.db --before run-1 --after run-2
 ```
 
-- **Live collection**: `LiveCollector` in `runner/adapters.py` takes provider functions you supply. It is a dry run unless `allow_live=True`, and the repo ships no provider. Before each call the runner checks that the call's declared maximum cost fits the budget.
+- **Live collection**: see [below](#live-collection). `LiveCollector` in `runner/adapters.py` also takes provider functions of your own.
 - **LLM judge**: install with `pip install -e ".[judge]"`, then `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. `GROWTH_HARNESS_JUDGE_MODEL` picks the model. The default cap is $0, which blocks every call.
 - **Attribution** reports association, not cause. Read each delta next to the untargeted answers and the noise floor.
 
@@ -102,6 +103,8 @@ Client data never goes in this repository, which is public. Each client gets a f
 ```bash
 growth-harness client init ../client-acme --brand brand.json --config business_config.json --prompt-set prompt_set.json
 growth-harness client check ../client-acme
+growth-harness live-check ../client-acme              # free: calls, estimated cost, missing keys
+growth-harness weekly --client ../client-acme --live --max-cost-usd 5
 growth-harness weekly --client ../client-acme --answers answers.json
 growth-harness score-tally --client ../client-acme --run run-...
 growth-harness approve list --client ../client-acme
@@ -111,7 +114,30 @@ growth-harness approve list --client ../client-acme
 - Commit `data/store.json`, the full record. `data/harness.db` is a working copy, rebuilt when it is missing and ignored by git.
 - If `store.json` changed after the local database was saved, such as after a `git pull`, commands stop instead of overwriting it.
 - A run is refused when the brand, questions and settings belong to different clients, when the database holds another client's data, or when the run id is already used.
-- `weekly --client` requires `--answers`, so synthetic fixture answers cannot enter a client's record.
+- `weekly --client` requires `--live` or `--answers`, so synthetic fixture answers cannot enter a client's record.
+
+### Live collection
+
+`--live` asks each assistant every question and saves the answer, the links it cites, the model the service reports and the cost. The client's `engines` setting picks where each answer comes from. The code is in `runner/live.py`.
+
+| Engine and surface | Source | Keys, as environment variables |
+|---|---|---|
+| `chatgpt:consumer_app`, `gemini:consumer_app` | The real app, read by the DataForSEO scraping service | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` |
+| `chatgpt:api` | OpenAI API, model `chat-latest` | `OPENAI_API_KEY` |
+| `gemini:api` | Gemini API with Google Search | `GEMINI_API_KEY` |
+| `perplexity:api` | Perplexity Agent API, effort `fast` | `PERPLEXITY_API_KEY` |
+| `claude:api` | Claude API, needs the `judge` extra | `ANTHROPIC_API_KEY` |
+| `grok:api` | xAI API | `XAI_API_KEY` |
+
+- Perplexity, Claude and Grok apps have no collector here. Record those by hand and use `--answers`.
+- App and API answers are different series. `score-tally` reports each one under `by_series` and blocks a headline when a run mixes them.
+- Scraping an app may break that app's terms. Decide that per client before using a `consumer_app` source.
+- Start with `live-check FOLDER`. It is free. Adding `--ask "a question"` asks every assistant once, costs about one answer each, and saves nothing.
+- `--max-cost-usd` caps the whole run, including earlier parts of a resumed one, and cannot exceed the client's own limit. The last call can go slightly over, because search results have no fixed size.
+- `max_tokens` in the settings counts search results too. Allow about 15,000 per API answer.
+- A bad key, an empty balance or an unknown model pauses the run without marking answers as failed. Fix it and use `--resume RUN_ID`.
+- Prices and model names were read on 2026-12-28 and are in `ENGINES`. Changing a model starts a new series.
+- The scraping service and the Gemini API cannot ask from a city. The Gemini API also takes no country, so its answers depend on where the command runs.
 
 Fixtures use the fictional brand Cedar & Steam (`cedarandsteam.example`). They contain no client data.
 

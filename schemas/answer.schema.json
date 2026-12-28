@@ -26,6 +26,7 @@
       "type": "string",
       "enum": ["pending", "collected", "failed", "scored"]
     },
+    "model": { "type": ["string", "null"], "description": "Model the service says it used" },
     "raw_text": { "type": ["string", "null"] },
     "cited_urls": { "type": "array", "items": { "type": "string" } },
     "collected_at": { "type": ["string", "null"] },

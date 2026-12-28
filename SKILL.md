@@ -42,7 +42,7 @@ growth-harness weekly --db /tmp/cedar.db \
   --prompt-set fixtures/synthetic/cedar-and-steam/prompt_set.v1.json
 ```
 
-The default `weekly` command uses a synthetic fixture collector. It does not call live engines.
+The default `weekly` command uses a synthetic fixture collector. It does not call live engines. `--live` does, and costs money: get a yes from the person first, and see "Live collection" in the README.
 
 For a real client, use `--client <folder>` instead of `--db` and the file flags. The folder is the client's own private repository; never copy client data into this one. See "One folder per client" in [`README.md`](README.md).
 

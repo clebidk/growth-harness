@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 from growth_harness.client import identity_errors
 from growth_harness.observability.trace import add_cost, budget_exceeded, finish_trace, start_trace
-from growth_harness.runner.collectors import Collector
+from growth_harness.runner.collectors import CollectionStopped, Collector
 from growth_harness.scoring.baseline import score_answer
 from growth_harness.store import Store
 from growth_harness.validators.failure_classify import classify_answer
@@ -119,7 +119,7 @@ class WeeklyRunner:
                 if answer["state"] != "collected":
                     try:
                         answer = self._collect_one(answer, max_retries, latency_cap, trace)
-                    except BudgetExhausted as exc:
+                    except (BudgetExhausted, CollectionStopped) as exc:
                         run["status"] = "paused"
                         run["notes"] = str(exc)
                         self.store.put_run(run)
@@ -240,6 +240,8 @@ class WeeklyRunner:
                     location=answer["location"],
                     sample=answer["sample"],
                 )
+            except CollectionStopped:
+                raise
             except Exception as exc:  # a broken adapter is a failure record, not a crash
                 result = {
                     "raw_text": None,
@@ -263,6 +265,8 @@ class WeeklyRunner:
             answer["raw_text"] = result.get("raw_text")
             answer["cited_urls"] = list(result.get("cited_urls") or [])
             answer["collected_at"] = _now()
+            if result.get("model"):
+                answer["model"] = result["model"]
             answer["collection_error"] = error
             if classification["is_failure"]:
                 attempts += 1
