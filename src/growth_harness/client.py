@@ -9,12 +9,15 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from growth_harness.paths import repo_root
 from growth_harness.schema import load_json, validate_instance
+from growth_harness.scoring.baseline import SCORER_ID
 from growth_harness.store import Store
+from growth_harness.validators.prompt_lint import lint_prompt_set
 
 GITIGNORE = "data/harness.db*\ndata/*.tmp*\ndata/.store.sha256\n.env\n"
 
@@ -46,6 +49,7 @@ class ClientFolder:
         self.brand_path = self.root / "brand.json"
         self.config_path = self.root / "business_config.json"
         self.prompt_set_path = self.root / "prompt_set.json"
+        self.baselines_path = self.root / "baselines.json"
         self.db_path = self.root / "data" / "harness.db"
         self.record_path = self.root / "data" / "store.json"
         self._marker = self.root / "data" / ".store.sha256"
@@ -80,6 +84,77 @@ class ClientFolder:
             return [f"missing {name}" for name in missing]
         prompt_set = load_json(self.prompt_set_path) if self.prompt_set_path.exists() else None
         return _file_errors(load_json(self.brand_path), load_json(self.config_path), prompt_set)
+
+    def baselines(self) -> list[dict[str, Any]]:
+        """Every baseline this client has locked, oldest first. The last one is current."""
+        return load_json(self.baselines_path) if self.baselines_path.exists() else []
+
+    def lock(self, new_baseline: bool = False, reason: str | None = None) -> dict[str, Any]:
+        """Lock what a run measures. A changed client needs `new_baseline` and a reason."""
+        errors = self.check()
+        if not errors and not self.prompt_set_path.exists():
+            errors = ["no prompt_set.json yet"]
+        if errors:
+            raise ValueError("; ".join(errors))
+        brand, prompt_set = load_json(self.brand_path), load_json(self.prompt_set_path)
+        if not prompt_set["frozen"]:
+            raise ValueError("the questions are still a draft; set frozen to true once the owner approves them")
+        lint = lint_prompt_set(prompt_set, brand)
+        if not lint.ok:
+            raise ValueError("prompt-lint failed: " + "; ".join(lint.errors))
+        history = self.baselines()
+        measured = self._measured()
+        if history:
+            changed = _changes(history[-1]["measures"], measured)
+            if not changed:
+                return history[-1]
+            if not (new_baseline and reason):
+                raise ValueError(
+                    f"{', '.join(changed)} changed since baseline {history[-1]['number']}; "
+                    "undo the change, or pass --new-baseline with --reason"
+                )
+            questions = measured["questions"]
+            for old in (entry["measures"]["questions"] for entry in history):
+                same_version = (old["id"], old["version"]) == (questions["id"], questions["version"])
+                if same_version and old["sha256"] != questions["sha256"]:
+                    raise ValueError(f"the questions changed but are still version {questions['version']}; raise it")
+        entry = {
+            "number": len(history) + 1,
+            "locked_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+            "reason": reason or "first baseline",
+            "measures": measured,
+        }
+        _write_json(self.baselines_path, [*history, entry])
+        return entry
+
+    def baseline_problem(self) -> str | None:
+        """Why a run cannot count toward the current baseline, or None."""
+        history = self.baselines()
+        if not history:
+            return "nothing is locked yet; run `client lock` first"
+        changed = _changes(history[-1]["measures"], self._measured())
+        if changed:
+            return f"{', '.join(changed)} changed since baseline {history[-1]['number']} was locked"
+        return None
+
+    def _measured(self) -> dict[str, Any]:
+        """Everything that decides whether two runs are comparable."""
+        brand, config = load_json(self.brand_path), load_json(self.config_path)
+        prompt_set = load_json(self.prompt_set_path)
+        return {
+            "questions": {
+                "id": prompt_set["id"],
+                "version": prompt_set["version"],
+                "sha256": _sha256({key: prompt_set[key] for key in ("locale", "prompts")}),
+            },
+            "scoring": SCORER_ID,
+            "brand": {
+                key: brand.get(key) or []
+                for key in ("name", "aliases", "domains", "confused_with", "seed_competitors")
+            },
+            "assistants": sorted(config["engines"], key=lambda engine: json.dumps(engine, sort_keys=True)),
+            "locale": config["locale"],
+        }
 
     def open(self) -> Path:
         """Check the folder and return its database path, rebuilding it from the record if needed."""
@@ -126,6 +201,14 @@ def _file_errors(brand: dict[str, Any], config: dict[str, Any], prompt_set: dict
     if prompt_set is not None:
         errors += [f"questions: {msg}" for msg in validate_instance("prompt_set", prompt_set)]
     return errors or identity_errors(brand, config, prompt_set)
+
+
+def _changes(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    return [name for name in new if old.get(name) != new[name]]
+
+
+def _sha256(value: Any) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def _write_json(path: Path, value: Any) -> None:

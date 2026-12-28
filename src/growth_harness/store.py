@@ -133,6 +133,9 @@ class Store:
 
     def put_prompt_set(self, prompt_set: dict[str, Any]) -> None:
         validate_or_raise("prompt_set", prompt_set)
+        existing = self.get_prompt_set(prompt_set["id"], prompt_set["version"])
+        if existing and existing["frozen"] and existing != prompt_set:
+            raise ValueError(f"{prompt_set['id']} version {prompt_set['version']} is frozen; changes need a new version")
         self.conn.execute(
             """
             INSERT INTO prompt_sets (id, version, payload) VALUES (?, ?, ?)
