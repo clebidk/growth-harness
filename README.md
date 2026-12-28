@@ -95,6 +95,24 @@ growth-harness attribute --db g.db --before run-1 --after run-2
 - **LLM judge**: install with `pip install -e ".[judge]"`, then `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. `GROWTH_HARNESS_JUDGE_MODEL` picks the model. The default cap is $0, which blocks every call.
 - **Attribution** reports association, not cause. Read each delta next to the untargeted answers and the noise floor.
 
+### One folder per client
+
+Client data never goes in this repository, which is public. Each client gets a folder that is the root of its own private repository, so several clients can run at the same time without sharing anything.
+
+```bash
+growth-harness client init ../client-acme --brand brand.json --config business_config.json --prompt-set prompt_set.json
+growth-harness client check ../client-acme
+growth-harness weekly --client ../client-acme --answers answers.json
+growth-harness score-tally --client ../client-acme --run run-...
+growth-harness approve list --client ../client-acme
+```
+
+- `--client` replaces `--db` (and the brand, settings and question files) on `weekly`, `score-tally`, `approve`, `attribute` and `audit-trail`.
+- Commit `data/store.json`, the full record. `data/harness.db` is a working copy, rebuilt when it is missing and ignored by git.
+- If `store.json` changed after the local database was saved, such as after a `git pull`, commands stop instead of overwriting it.
+- A run is refused when the brand, questions and settings belong to different clients, when the database holds another client's data, or when the run id is already used.
+- `weekly --client` requires `--answers`, so synthetic fixture answers cannot enter a client's record.
+
 Fixtures use the fictional brand Cedar & Steam (`cedarandsteam.example`). They contain no client data.
 
 ## Roadmap

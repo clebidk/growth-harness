@@ -163,6 +163,12 @@ class Store:
     def get_run(self, run_id: str) -> dict[str, Any] | None:
         return self._get_payload("runs", "id", run_id)
 
+    def business_ids(self) -> set[str]:
+        rows = self.conn.execute(
+            "SELECT business_id FROM runs UNION SELECT business_id FROM business_configs"
+        ).fetchall()
+        return {row["business_id"] for row in rows}
+
     def put_answer(self, answer: dict[str, Any]) -> dict[str, Any]:
         """Insert or update by the idempotent key. Returns the stored row."""
         validate_or_raise("answer", answer)

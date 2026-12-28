@@ -17,6 +17,7 @@ from growth_harness.approvals.queue import (
     record_shipped,
     rollback_page_change,
 )
+from growth_harness.client import ClientFolder
 from growth_harness.contracts import check_contracts
 from growth_harness.evals.calibration import calibrate
 from growth_harness.evals.runner import run_golden_evals
@@ -61,9 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     evidence.add_argument("--facts", required=True)
 
     tally = sub.add_parser("score-tally", help="Tally mention, recommendation, and citation")
-    tally.add_argument("--store", required=True)
+    _database_argument(tally, "--store")
     tally.add_argument("--run", required=True)
-    tally.add_argument("--prompt-set", required=True)
+    tally.add_argument("--prompt-set", help="Required unless --client is given")
 
     noise = sub.add_parser("noise-floor", help="Compute baseline noise floor")
     noise.add_argument("--baseline-a", required=True, help="JSON tally details")
@@ -92,13 +93,23 @@ def main(argv: list[str] | None = None) -> int:
     import_p.add_argument("--in", dest="infile", required=True)
 
     weekly = sub.add_parser("weekly", help="Run or resume the weekly loop with the fixture collector")
-    weekly.add_argument("--db", required=True)
-    weekly.add_argument("--config", required=True)
-    weekly.add_argument("--brand", required=True)
-    weekly.add_argument("--prompt-set", required=True)
+    _database_argument(weekly)
+    weekly.add_argument("--config", help="Required unless --client is given")
+    weekly.add_argument("--brand", help="Required unless --client is given")
+    weekly.add_argument("--prompt-set", help="Required unless --client is given")
     weekly.add_argument("--run-id")
     weekly.add_argument("--resume")
     weekly.add_argument("--answers", help="Replay recorded answers from a JSON file instead of the fixture")
+
+    client = sub.add_parser("client", help="Set up or check one client's private folder")
+    client_sub = client.add_subparsers(dest="client_command", required=True)
+    client_init = client_sub.add_parser("init", help="Create a client folder from checked files")
+    client_init.add_argument("folder")
+    client_init.add_argument("--brand", required=True)
+    client_init.add_argument("--config", required=True)
+    client_init.add_argument("--prompt-set", help="Can be added later as prompt_set.json")
+    client_check = client_sub.add_parser("check", help="Check that a client folder's files belong together")
+    client_check.add_argument("folder")
 
     calibration = sub.add_parser("calibrate", help="Score the expanded labelled set and list disagreements")
     calibration.add_argument("--scorer", choices=["baseline", "llm"], default="baseline")
@@ -120,53 +131,98 @@ def main(argv: list[str] | None = None) -> int:
     approve = sub.add_parser("approve", help="Draft-only approval queue")
     approve_sub = approve.add_subparsers(dest="approve_command", required=True)
     list_p = approve_sub.add_parser("list")
-    list_p.add_argument("--db", required=True)
+    _database_argument(list_p)
     list_p.add_argument("--status")
     enq = approve_sub.add_parser("enqueue")
-    enq.add_argument("--db", required=True)
+    _database_argument(enq)
     enq.add_argument("--kind", required=True)
     enq.add_argument("--payload", required=True)
     enq.add_argument("--snapshot")
     enq.add_argument("--business-id")
     enq.add_argument("--run-id")
     dec = approve_sub.add_parser("decide")
-    dec.add_argument("--db", required=True)
+    _database_argument(dec)
     dec.add_argument("--id", required=True)
     dec.add_argument("--approve", action="store_true")
     dec.add_argument("--reject", action="store_true")
     dec.add_argument("--by", required=True)
     rb = approve_sub.add_parser("rollback")
-    rb.add_argument("--db", required=True)
+    _database_argument(rb)
     rb.add_argument("--id", required=True)
     for name, text in (
         ("diff", "Show a page change as a unified diff"),
         ("export-outreach", "Print an approved outreach draft for a person to send"),
     ):
         command = approve_sub.add_parser(name, help=text)
-        command.add_argument("--db", required=True)
+        _database_argument(command)
         command.add_argument("--id", required=True)
     shipped = approve_sub.add_parser("shipped", help="Record that the owner shipped an approved fix")
-    shipped.add_argument("--db", required=True)
+    _database_argument(shipped)
     shipped.add_argument("--id", required=True)
     shipped.add_argument("--fix-id", required=True)
     shipped.add_argument("--fact-ids", nargs="*", default=[])
     shipped.add_argument("--answer-ids", nargs="*", default=[])
 
     attribution = sub.add_parser("attribute", help="Compare shipped fixes' target answers between two runs")
-    attribution.add_argument("--db", required=True)
+    _database_argument(attribution)
     attribution.add_argument("--before", required=True)
     attribution.add_argument("--after", required=True)
 
     audit = sub.add_parser("audit-trail", help="Link fixes to fact ids and answer ids")
-    audit.add_argument("--db", required=True)
+    _database_argument(audit)
     audit.add_argument("--run", required=True)
 
     args = parser.parse_args(argv)
     try:
+        if getattr(args, "client", None):
+            return _with_client(args)
         return _dispatch(args)
     except Exception as exc:  # noqa: BLE001 - CLI converts errors to exit codes
         print(f"error: {exc}", file=sys.stderr)
         return 2
+
+
+def _database_argument(parser: argparse.ArgumentParser, flag: str = "--db") -> None:
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument(flag)
+    group.add_argument("--client", help="Client folder: use its files and database, then save its record")
+
+
+def _with_client(args: argparse.Namespace) -> int:
+    folder = ClientFolder(args.client)
+    database = str(folder.open())
+    if args.command == "weekly" and not args.answers:
+        raise ValueError("a client run needs --answers; the synthetic fixture must not enter a client's record")
+    if args.command in {"weekly", "score-tally"}:
+        given = [name for name in ("brand", "config", "prompt_set") if getattr(args, name, None)]
+        if given:
+            raise ValueError(f"--client already supplies: {', '.join(given)}")
+        if not folder.prompt_set_path.exists():
+            raise ValueError(f"{folder.root} has no prompt_set.json yet")
+        args.brand, args.config = str(folder.brand_path), str(folder.config_path)
+        args.prompt_set = str(folder.prompt_set_path)
+    if args.command == "score-tally":
+        args.store = database
+    else:
+        args.db = database
+    if args.command == "approve" and args.approve_command == "enqueue" and not args.business_id:
+        args.business_id = load_json(folder.config_path)["business_id"]
+    try:
+        return _dispatch(args)
+    finally:
+        folder.save()
+
+
+def _client(args: argparse.Namespace) -> int:
+    if args.client_command == "init":
+        prompt_set = load_json(Path(args.prompt_set)) if args.prompt_set else None
+        folder = ClientFolder.init(args.folder, load_json(Path(args.brand)), load_json(Path(args.config)), prompt_set)
+        _print({"ok": True, "folder": str(folder.root), "questions": prompt_set is not None})
+        return 0
+    folder = ClientFolder(args.folder)
+    problems = folder.check()
+    _print({"ok": not problems, "problems": problems, "questions": folder.prompt_set_path.exists()})
+    return 1 if problems else 0
 
 
 def _dispatch(args: argparse.Namespace) -> int:
@@ -195,6 +251,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         _print(result.to_dict())
         return 0 if result.ok else 1
     if args.command == "score-tally":
+        if not args.prompt_set:
+            raise ValueError("score-tally needs --prompt-set, or --client")
         store = Store(args.store)
         prompt_set = load_json(Path(args.prompt_set))
         result = tally_scores(store.list_answers(args.run), store.list_scores(args.run), prompt_set["prompts"])
@@ -237,6 +295,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return 0
     if args.command == "store":
         return _store_cmd(args)
+    if args.command == "client":
+        return _client(args)
     if args.command == "weekly":
         return _weekly(args)
     if args.command == "approve":
@@ -319,6 +379,8 @@ def _site_check(args: argparse.Namespace) -> int:
 
 
 def _weekly(args: argparse.Namespace) -> int:
+    if not (args.brand and args.config and args.prompt_set):
+        raise ValueError("weekly needs --brand, --config and --prompt-set, or --client")
     store = Store(args.db)
     runner = WeeklyRunner(
         store,
