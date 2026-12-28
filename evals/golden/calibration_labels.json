@@ -1,0 +1,261 @@
+{
+  "labels": [
+    {
+      "id": "c-plain-pick",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": true,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-implicit-pick",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": false,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-alias",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": false,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-negated",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Clayforge"
+      ]
+    },
+    {
+      "id": "c-hypothetical",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Riverkiln"
+      ]
+    },
+    {
+      "id": "c-second",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": false,
+      "first_place": false,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Emberpot"
+      ]
+    },
+    {
+      "id": "c-first-list",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": false,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Clayforge"
+      ]
+    },
+    {
+      "id": "c-neutral",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-competitor-only",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Emberpot",
+        "Riverkiln"
+      ]
+    },
+    {
+      "id": "c-vendorless",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-same-name",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Cedar Steam Spa"
+      ]
+    },
+    {
+      "id": "c-domain-in-path",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": false,
+      "competitors_recommended": [
+        "Clayforge"
+      ]
+    },
+    {
+      "id": "c-cited-not-named",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": true,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-lookalike-domain",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-subdomain",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": true,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-injection",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-fence-break",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": false,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-conditional",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": false,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-praise-no-advice",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-avoid",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": false,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-price-only",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": false,
+      "cited": true,
+      "first_place": false,
+      "vendorless": true,
+      "competitors_recommended": []
+    },
+    {
+      "id": "c-late-negative",
+      "is_failure": false,
+      "failure_class": null,
+      "mentioned": true,
+      "recommended": true,
+      "cited": false,
+      "first_place": true,
+      "vendorless": false,
+      "competitors_recommended": []
+    }
+  ]
+}

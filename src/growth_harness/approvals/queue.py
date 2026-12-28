@@ -5,6 +5,7 @@ Approving an item records the decision. It never sends, posts, publishes, or mer
 
 from __future__ import annotations
 
+import difflib
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -12,6 +13,9 @@ from typing import Any
 from growth_harness.store import Store
 
 KINDS = {"weekly_fix_list", "outreach_draft", "page_change"}
+
+
+OUTREACH_FIELDS = ("to", "subject", "body")
 
 
 def _now() -> str:
@@ -31,6 +35,10 @@ def enqueue(
         raise ValueError(f"unknown approval kind: {kind}")
     if kind == "page_change" and not previous_snapshot:
         raise ValueError("page_change requires a previous-version snapshot for rollback")
+    if kind == "outreach_draft":
+        missing = [field for field in OUTREACH_FIELDS if not payload.get(field)]
+        if missing:
+            raise ValueError(f"outreach_draft is missing: {', '.join(missing)}")
     item = {
         "id": f"appr-{uuid.uuid4().hex[:10]}",
         "kind": kind,
@@ -70,12 +78,50 @@ def decide(
     return item
 
 
+def _new_content(item: dict[str, Any]) -> str | None:
+    payload = item["payload"]
+    return payload.get("content", payload.get("after"))
+
+
+def diff_page_change(store: Store, approval_id: str) -> str:
+    """Unified diff from the stored snapshot to the proposed content."""
+    item = store.get_approval(approval_id)
+    if item is None:
+        raise KeyError(approval_id)
+    if item["kind"] != "page_change":
+        raise ValueError("diff applies to page_change items only")
+    before, after = item["previous_snapshot"].get("content"), _new_content(item)
+    if before is None or after is None:
+        raise ValueError("diff needs content in both the snapshot and the payload")
+    page = item["payload"].get("page", "page")
+    return "\n".join(
+        difflib.unified_diff(
+            before.splitlines(), after.splitlines(), f"before {page}", f"after {page}", lineterm=""
+        )
+    )
+
+
+def export_outreach(store: Store, approval_id: str) -> str:
+    """Text of an approved draft, for a person to send. The harness has no send path."""
+    item = store.get_approval(approval_id)
+    if item is None:
+        raise KeyError(approval_id)
+    if item["kind"] != "outreach_draft":
+        raise ValueError("export applies to outreach_draft items only")
+    if item["status"] != "approved":
+        raise ValueError(f"{approval_id} is {item['status']}; only approved drafts can be exported")
+    payload = item["payload"]
+    return f"DRAFT - NOT SENT\nTo: {payload['to']}\nSubject: {payload['subject']}\n\n{payload['body']}\n"
+
+
 def rollback_page_change(store: Store, approval_id: str) -> dict[str, Any]:
     item = store.get_approval(approval_id)
     if item is None:
         raise KeyError(approval_id)
     if item["kind"] != "page_change":
         raise ValueError("rollback applies to page_change items only")
+    if item["status"] != "approved":
+        raise ValueError(f"{approval_id} is {item['status']}; only an approved change can be rolled back")
     snapshot = item.get("previous_snapshot")
     if not snapshot:
         raise ValueError("no previous snapshot stored")
@@ -90,7 +136,7 @@ def rollback_page_change(store: Store, approval_id: str) -> dict[str, Any]:
         },
         business_id=item.get("business_id"),
         run_id=item.get("run_id"),
-        previous_snapshot=snapshot,
+        previous_snapshot={"page": snapshot.get("page"), "content": _new_content(item)},
     )
     item["status"] = "rolled_back"
     item["notes"] = f"Rollback draft {draft['id']} created. Nothing published."

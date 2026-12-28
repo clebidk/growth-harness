@@ -18,6 +18,9 @@ dependencies = [
 dev = [
   "pytest>=8.0",
 ]
+judge = [
+  "anthropic>=2.24",
+]
 
 [project.scripts]
 growth-harness = "growth_harness.cli:main"

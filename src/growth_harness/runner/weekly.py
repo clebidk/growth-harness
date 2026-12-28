@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from growth_harness.observability.trace import add_cost, budget_exceeded, finish_trace, start_trace
 from growth_harness.runner.collectors import Collector
@@ -22,6 +23,14 @@ def _answer_id() -> str:
     return f"ans-{uuid.uuid4().hex[:12]}"
 
 
+class BudgetExhausted(Exception):
+    """The next collector call could exceed the run budget."""
+
+
+def _reserve(collector: Any) -> float:
+    return float(getattr(collector, "max_cost_per_call_usd", 0.0))
+
+
 class WeeklyRunner:
     def __init__(
         self,
@@ -31,6 +40,8 @@ class WeeklyRunner:
         brand: dict[str, Any],
         prompt_set: dict[str, Any],
         config: dict[str, Any],
+        scorer: Callable[..., dict[str, Any]] = score_answer,
+        sleep: Callable[[float], None] = time.sleep,
     ):
         self.store = store
         self.collector = collector
@@ -38,6 +49,8 @@ class WeeklyRunner:
         self.prompt_set = prompt_set
         self.config = config
         self.prompts = {prompt["id"]: prompt for prompt in prompt_set["prompts"]}
+        self.scorer = scorer
+        self.sleep = sleep
 
     def start_run(self, run_id: str | None = None, kind: str = "weekly") -> dict[str, Any]:
         lint = lint_prompt_set(self.prompt_set, self.brand)
@@ -90,7 +103,14 @@ class WeeklyRunner:
                 continue
             if answer["state"] in {"pending", "failed", "collected"}:
                 if answer["state"] != "collected":
-                    answer = self._collect_one(answer, max_retries, latency_cap, trace)
+                    try:
+                        answer = self._collect_one(answer, max_retries, latency_cap, trace)
+                    except BudgetExhausted as exc:
+                        run["status"] = "paused"
+                        run["notes"] = str(exc)
+                        self.store.put_run(run)
+                        finish_trace(self.store, trace)
+                        return run
                 if answer["state"] == "collected":
                     self._score_one(answer)
             traces = self.store.list_traces(run_id)
@@ -143,10 +163,12 @@ class WeeklyRunner:
         max_retries = int(self.config.get("max_retries") or 0)
         latency_cap = int(self.config["budgets"]["max_latency_ms_per_answer"])
         trace = start_trace(self.store, run_id, "rerun-answer")
-        collected = self._collect_one(existing, max_retries, latency_cap, trace)
+        try:
+            collected = self._collect_one(existing, max_retries, latency_cap, trace)
+        finally:
+            finish_trace(self.store, trace)
         if collected["state"] == "collected":
             self._score_one(collected)
-        finish_trace(self.store, trace)
         stored = self.store.get_answer_by_key(run_id, engine, surface, location, prompt_id, sample)
         assert stored is not None
         return stored
@@ -195,19 +217,30 @@ class WeeklyRunner:
         prompt = self.prompts[answer["prompt_id"]]
         attempts = int(answer.get("retry_count") or 0)
         while True:
-            result = self.collector.collect(
-                prompt=prompt,
-                engine=answer["engine"],
-                surface=answer["surface"],
-                location=answer["location"],
-                sample=answer["sample"],
-            )
+            self._check_budget_before_call(answer["run_id"])
+            try:
+                result = self.collector.collect(
+                    prompt=prompt,
+                    engine=answer["engine"],
+                    surface=answer["surface"],
+                    location=answer["location"],
+                    sample=answer["sample"],
+                )
+            except Exception as exc:  # a broken adapter is a failure record, not a crash
+                result = {
+                    "raw_text": None,
+                    "collection_error": f"collector error: {type(exc).__name__}: {exc}",
+                    # Unknown whether the call billed, so charge the declared maximum.
+                    "cost_usd": _reserve(self.collector),
+                }
             add_cost(
                 trace,
                 tokens=int(result.get("tokens") or 0),
                 cost_usd=float(result.get("cost_usd") or 0.0),
                 event=f"collect {_key(answer)}",
             )
+            # Persist now so the budget check sees spend from the run in progress.
+            self.store.put_trace(trace)
             latency = int(result.get("latency_ms") or 0)
             error = result.get("collection_error")
             if latency > latency_cap and not error:
@@ -235,15 +268,30 @@ class WeeklyRunner:
                         }
                     )
                     return stored
+                backoff = float(getattr(self.collector, "backoff_s", 0.0))
+                if backoff:
+                    self.sleep(min(backoff * 2 ** (attempts - 1), 30.0))
                 continue
             answer["retry_count"] = attempts
             answer["failure_class"] = None
             answer["state"] = "collected"
             return self.store.put_answer(answer)
 
+    def _check_budget_before_call(self, run_id: str) -> None:
+        budgets = self.config["budgets"]
+        traces = self.store.list_traces(run_id)
+        tokens = sum(int(trace.get("tokens") or 0) for trace in traces)
+        cost = sum(float(trace.get("cost_usd") or 0.0) for trace in traces)
+        if tokens >= budgets["max_tokens"]:
+            raise BudgetExhausted(f"token budget exhausted: {tokens} of {budgets['max_tokens']}")
+        if cost + _reserve(self.collector) > budgets["max_cost_usd"] + 1e-9:
+            raise BudgetExhausted(
+                f"cost budget exhausted: {cost:.4f} spent of {budgets['max_cost_usd']}"
+            )
+
     def _score_one(self, answer: dict[str, Any]) -> None:
         prompt = self.prompts[answer["prompt_id"]]
-        score = score_answer(answer, self.brand, prompt)
+        score = self.scorer(answer, self.brand, prompt)
         self.store.put_score(score)
         answer["state"] = "scored"
         self.store.put_answer(answer)
