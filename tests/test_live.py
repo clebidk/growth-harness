@@ -7,6 +7,7 @@ import pytest
 
 from growth_harness.cli import main
 from growth_harness.client import ClientFolder
+from growth_harness.paths import repo_root
 from growth_harness.runner import live
 from growth_harness.runner.collectors import CollectionStopped
 from growth_harness.validators.failure_classify import classify_answer
@@ -63,36 +64,28 @@ REPLIES = {
     },
 }
 for _app in ("chatgpt", "gemini"):
-    REPLIES[f"{_app}:consumer_app"] = {
-        "status_code": 20000,
-        "cost": 0.004,
-        "tasks": [
-            {
-                "status_code": 20000,
-                "result": [
-                    {
-                        "markdown": TEXT,
-                        "model": "served-model",
-                        "sources": [{"url": LINK}],
-                        "search_results": [{"url": SEEN_ONLY}],
-                    }
-                ],
-            }
-        ],
-    }
+    REPLIES[f"{_app}:consumer_app"] = [
+        {
+            "answer_text_markdown": TEXT + " ([Cedar & Steam][1])\n\n[1]: https://cedarandsteam.example/ \"Home\"",
+            "model": "served-model",
+            "country": "US",
+            "citations": [{"url": LINK}, {"url": SEEN_ONLY, "cited": False}],
+            "search_sources": [{"url": SEEN_ONLY}],
+        }
+    ]
 COSTS = {
     "chatgpt:api": 0.05 + 0.03 + 0.01,
     "grok:api": 0.05,
     "perplexity:api": 0.006,
     "gemini:api": 0.0015 + 0.0075 + 0.028,
-    "chatgpt:consumer_app": 0.004,
-    "gemini:consumer_app": 0.004,
+    "chatgpt:consumer_app": 0.0,
+    "gemini:consumer_app": 0.0,
 }
 
 
-def ask(name, post, question="best kettle"):
+def ask(name, fetch, question="best kettle"):
     engine, surface = name.split(":")
-    collector = live.build_collector([{"engine": engine, "surface": surface}], LOCALE, ENV, timeout_s=5, post=post)
+    collector = live.build_collector([{"engine": engine, "surface": surface}], LOCALE, ENV, timeout_s=5, fetch=fetch)
     return collector.collect(
         prompt={"id": "q", "text": question}, engine=engine, surface=surface, location="US", sample=1
     )
@@ -102,6 +95,7 @@ def ask(name, post, question="best kettle"):
 def test_each_service_reply_becomes_the_same_kind_of_answer(name):
     result = ask(name, lambda *_: REPLIES[name])
     assert result["raw_text"].startswith(TEXT) and "hidden" not in result["raw_text"]
+    assert "Cedar & Steam" not in result["raw_text"]  # a cited site is not a brand mention
     assert result["cited_urls"] == [LINK]
     assert result["collection_error"] is None
     assert result["model"] == "served-model"
@@ -141,16 +135,19 @@ def test_cut_off_answer_is_a_failure_but_still_paid_for():
     assert result["cost_usd"] == pytest.approx(COSTS["chatgpt:api"])
 
 
-def test_scraper_question_is_escaped_and_no_balance_stops():
-    sent = []
+def test_slow_scrape_is_waited_for_and_a_wrong_country_is_refused(monkeypatch):
+    monkeypatch.setattr(live, "POLL_S", 0)
+    progress = iter(["running", "ready"])
 
-    def post(url, headers, body, timeout):
-        sent.append(body[0]["keyword"])
-        return {"status_code": 20000, "tasks": [{"status_code": 40210, "status_message": "Insufficient funds"}]}
+    def fetch(url, headers, body, timeout):
+        if "/progress/" in url:
+            return {"status": next(progress)}
+        if "/snapshot/s1" in url:
+            return [{**REPLIES["gemini:consumer_app"][0], "country": "DE"}]
+        assert body["input"][0]["country"] == "us"
+        return {"snapshot_id": "s1"}
 
-    with pytest.raises(CollectionStopped, match="Insufficient funds"):
-        ask("chatgpt:consumer_app", post, "100% cotton + wool")
-    assert sent == ["100%25 cotton %2B wool"]
+    assert ask("gemini:consumer_app", fetch)["collection_error"] == "asked from DE, not US"
 
 
 def test_google_redirect_links_become_the_real_site():
@@ -166,10 +163,10 @@ def test_problems_are_found_before_spending():
 
     assert found("chatgpt", "api") == ""
     assert "set OPENAI_API_KEY" in found("chatgpt", "api", env={})
-    assert "no live collector" in found("claude", "consumer_app")
+    assert "worksheet" in found("claude", "consumer_app")
+    assert "no live collector" in found("copilot", "api")
     assert "no price known" in found("chatgpt", "api", model="mystery")
     assert "not from Denver" in found("gemini", "consumer_app", {**LOCALE, "city": "Denver"})
-    assert "country FR" in found("chatgpt", "consumer_app", {**LOCALE, "country": "FR"})
 
 
 @pytest.fixture
@@ -198,7 +195,7 @@ def server():
 def test_http_errors_never_leak_the_key_or_follow_redirects(server, monkeypatch, status, error):
     monkeypatch.setenv("no_proxy", "127.0.0.1")
     with pytest.raises(error) as caught:
-        live.post_json(f"{server}/{status}", {"Authorization": "Bearer topsecret"}, {}, 5)
+        live.fetch_json(f"{server}/{status}", {"Authorization": "Bearer topsecret"}, {}, 5)
     assert f"HTTP {status}" in str(caught.value) and "topsecret" not in str(caught.value)
 
 
@@ -224,7 +221,7 @@ def test_live_run_from_the_command_line(folder, prompt_set, monkeypatch, capsys)
             raise CollectionStopped("HTTP 402: no balance")
         return REPLIES["grok:api" if "grok" in url else "chatgpt:consumer_app"]
 
-    monkeypatch.setattr(live, "post_json", post)
+    monkeypatch.setattr(live, "fetch_json", post)
     run = ["weekly", "--client", str(folder.root), "--live"]
     assert main([*run, "--run-id", "r1"]) == 2
     assert main([*run, "--run-id", "r1", "--max-cost-usd", "6"]) == 2
@@ -258,7 +255,7 @@ def test_live_run_from_the_command_line(folder, prompt_set, monkeypatch, capsys)
 
 def test_live_run_stops_at_the_spending_limit(folder, monkeypatch, capsys):
     monkeypatch.setattr(
-        live, "post_json", lambda url, *_: REPLIES["grok:api" if "grok" in url else "chatgpt:consumer_app"]
+        live, "fetch_json", lambda url, *_: REPLIES["grok:api" if "grok" in url else "chatgpt:consumer_app"]
     )
     assert main(["weekly", "--client", str(folder.root), "--live", "--run-id", "r1", "--max-cost-usd", "0.4"]) == 1
     report = json.loads(capsys.readouterr().out)
@@ -275,13 +272,78 @@ def test_check_warns_when_the_limits_are_too_low_to_finish(folder, capsys):
     assert "max_tokens 1000" in problems and "max_cost_usd 0.5" in problems
 
 
+def test_free_run_combines_the_scraper_with_a_filled_sheet(folder, prompt_set, monkeypatch, capsys):
+    config = json.loads(folder.config_path.read_text(encoding="utf-8"))
+    config["engines"][1]["surface"] = "consumer_app"
+    folder.config_path.write_text(json.dumps(config), encoding="utf-8")
+    monkeypatch.setattr(live, "fetch_json", lambda *_: REPLIES["chatgpt:consumer_app"])
+    answers = [
+        {
+            "engine": "grok", "surface": "consumer_app", "prompt_id": q["id"], "question": q["text"],
+            "raw_text": TEXT + " ([Cedar & Steam](https://cedarandsteam.example/a))", "cited_urls": [LINK],
+            "model": "Free, signed out", "collected_at": "2026-01-02T03:04:05+00:00", "collected_by": "hand",
+        }
+        for q in prompt_set["prompts"]
+    ]
+    answers[0] = {**answers[0], "raw_text": None, "cited_urls": [], "collection_error": "refused to answer"}
+    sheet = folder.root / "answers.json"
+    head = {"business_id": config["business_id"], "prompt_set_id": prompt_set["id"], "prompt_set_version": 1}
+    run = ["weekly", "--client", str(folder.root), "--live", "--max-cost-usd", "0", "--answers", str(sheet)]
+
+    for content, message in (
+        ({**head, "answers": answers[1:]}, "1 answers are missing"),
+        ({**head, "business_id": "other", "answers": answers}, "business_id is 'other'"),
+        ({**head, "answers": [{**answers[1], "question": "old words"}]}, "question changed"),
+    ):
+        sheet.write_text(json.dumps(content), encoding="utf-8")
+        assert main(run) == 2
+        assert message in capsys.readouterr().err
+
+    sheet.write_text(json.dumps({**head, "answers": answers}), encoding="utf-8")
+    assert main([*run, "--run-id", "r1"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert sum(trace["cost_usd"] for trace in report["traces"]) == 0
+    assert len(report["dead_letters"]) == 1
+    tables = json.loads(folder.record_path.read_text(encoding="utf-8"))["tables"]
+    grok = [a for a in tables["answers"] if a["engine"] == "grok" and a["state"] == "scored"]
+    assert {a["model"] for a in grok} == {"Free, signed out"}
+    assert {a["collected_at"] for a in grok} == {"2026-01-02T03:04:05+00:00"}
+    scores = {s["answer_id"]: s for s in tables["scores"]}
+    assert all(scores[a["id"]]["cited"] and not scores[a["id"]]["mentioned"] for a in grok)
+
+
+def test_a_zero_budget_never_makes_a_paid_call(folder, monkeypatch, capsys):
+    paid = []
+
+    def fetch(url, *_):
+        if "brightdata" not in url:
+            paid.append(url)
+        return REPLIES["chatgpt:consumer_app"]
+
+    monkeypatch.setattr(live, "fetch_json", fetch)
+    assert main(["weekly", "--client", str(folder.root), "--live", "--max-cost-usd", "0"]) == 1
+    assert paid == []
+
+
+def test_worksheet_holds_the_questions_safely(folder, prompt_set, capsys):
+    prompt_set["prompts"][0]["text"] = "best </script><b>kettle"
+    folder.prompt_set_path.write_text(json.dumps(prompt_set), encoding="utf-8")
+    make = ["worksheet", str(folder.root), "--label", "w1"]
+    assert main(make) == 2  # nothing here needs copying by hand
+    assert main([*make, "--engines", "grok"]) == 2  # collected through its API in these settings
+    assert main([*make, "--engines", "chatgpt", "--out", str(repo_root() / "sheet.html")]) == 2
+    assert main([*make, "--engines", "chatgpt"]) == 0
+    page = (folder.root / "data" / "worksheet-w1.html").read_text(encoding="utf-8")
+    assert "best \\u003c/script>" in page and "__DATA__" not in page
+
+
 def test_trial_question_reports_every_assistant_and_saves_nothing(folder, monkeypatch, capsys):
     def post(url, *_):
         if "grok" in url:
             raise CollectionStopped("HTTP 401: bad key")
         return REPLIES["chatgpt:consumer_app"]
 
-    monkeypatch.setattr(live, "post_json", post)
+    monkeypatch.setattr(live, "fetch_json", post)
     assert main(["live-check", str(folder.root), "--ask", "best kettle"]) == 1
     first, second = json.loads(capsys.readouterr().out)["results"]
     assert first["raw_text"] == TEXT and "bad key" in second["collection_error"]

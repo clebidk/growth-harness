@@ -36,11 +36,14 @@ class ImportCollector:
     def collect(self, *, prompt, engine, surface, location, sample) -> dict[str, Any]:
         record = self.records.get(record_key(engine, surface, prompt["id"], sample))
         if record is None:
-            return {"raw_text": None, "cited_urls": [], "collection_error": "no recorded answer"}
+            return {"raw_text": None, "cited_urls": [], "collection_error": "no recorded answer", "final": True}
         return {
             "raw_text": record.get("raw_text"),
             "cited_urls": list(record.get("cited_urls") or []),
             "collection_error": record.get("collection_error"),
+            "model": record.get("model"),
+            "collected_at": record.get("collected_at"),
+            "final": True,  # reading the file again cannot help
             "tokens": 0,
             "cost_usd": 0.0,
             "latency_ms": 0,

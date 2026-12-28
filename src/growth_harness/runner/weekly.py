@@ -264,12 +264,12 @@ class WeeklyRunner:
             classification = classify_answer(result.get("raw_text"), collector_error=error)
             answer["raw_text"] = result.get("raw_text")
             answer["cited_urls"] = list(result.get("cited_urls") or [])
-            answer["collected_at"] = _now()
+            answer["collected_at"] = result.get("collected_at") or _now()
             if result.get("model"):
                 answer["model"] = result["model"]
             answer["collection_error"] = error
             if classification["is_failure"]:
-                attempts += 1
+                attempts = max(attempts, max_retries) + 1 if result.get("final") else attempts + 1
                 answer["retry_count"] = attempts
                 answer["failure_class"] = classification["failure_class"]
                 answer["state"] = "failed"

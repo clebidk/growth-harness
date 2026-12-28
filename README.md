@@ -81,7 +81,7 @@ Every command below is offline and free unless a flag says otherwise.
 
 ```bash
 growth-harness weekly ... --answers answers.json      # replay answers you recorded elsewhere
-growth-harness weekly ... --live --max-cost-usd 5     # paid: asks the real assistants
+growth-harness weekly ... --live --max-cost-usd 0     # asks the real assistants, free sources only
 growth-harness site-check --dir saved-site/           # robots.txt, llms.txt and *.html from disk
 growth-harness site-check --url https://example.com --page / --allow-network
 growth-harness gsc-import --csv Queries.csv --brand brand.json
@@ -104,8 +104,8 @@ Client data never goes in this repository, which is public. Each client gets a f
 growth-harness client init ../client-acme --brand brand.json --config business_config.json --prompt-set prompt_set.json
 growth-harness client check ../client-acme
 growth-harness live-check ../client-acme              # free: calls, estimated cost, missing keys
-growth-harness weekly --client ../client-acme --live --max-cost-usd 5
-growth-harness weekly --client ../client-acme --answers answers.json
+growth-harness worksheet ../client-acme               # a page for copying the other answers by hand
+growth-harness weekly --client ../client-acme --live --max-cost-usd 0 --answers answers.json
 growth-harness score-tally --client ../client-acme --run run-...
 growth-harness approve list --client ../client-acme
 ```
@@ -118,22 +118,30 @@ growth-harness approve list --client ../client-acme
 
 ### Live collection
 
-`--live` asks each assistant every question and saves the answer, the links it cites, the model the service reports and the cost. The client's `engines` setting picks where each answer comes from. The code is in `runner/live.py`.
+Answers come from the real apps for free, or from paid APIs. The client's `engines` setting picks where each one comes from.
 
-| Engine and surface | Source | Keys, as environment variables |
+**A run for $0**
+
+1. `live-check FOLDER` lists what is collected automatically, what is copied by hand, and any missing key.
+2. `worksheet FOLDER` writes one HTML page for the apps nothing reads for free. It copies each question, opens the app, takes the pasted answer and sources, and saves progress in the browser. `--engines` picks other assistants, for example all five. Download the answers file when it is done.
+3. `weekly --client FOLDER --live --max-cost-usd 0 --answers answers.json` takes the assistants in the file from the file, asks the others live, and scores the whole set. It refuses to start if an answer is missing. Leave out `--live` when every answer is in the file.
+
+| Engine and surface | Source | Key, as an environment variable |
 |---|---|---|
-| `chatgpt:consumer_app`, `gemini:consumer_app` | The real app, read by the DataForSEO scraping service | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` |
-| `chatgpt:api` | OpenAI API, model `chat-latest` | `OPENAI_API_KEY` |
-| `gemini:api` | Gemini API with Google Search | `GEMINI_API_KEY` |
-| `perplexity:api` | Perplexity Agent API, effort `fast` | `PERPLEXITY_API_KEY` |
-| `claude:api` | Claude API, needs the `judge` extra | `ANTHROPIC_API_KEY` |
-| `grok:api` | xAI API | `XAI_API_KEY` |
+| `chatgpt:consumer_app`, `gemini:consumer_app` | The real app, read by the Bright Data scraping service. 5,000 answers a month are free. | `BRIGHTDATA_API_KEY` |
+| `perplexity:consumer_app`, `claude:consumer_app`, `grok:consumer_app` | The real app, by hand with `worksheet` | none |
+| `chatgpt:api` | Paid. OpenAI API, model `chat-latest` | `OPENAI_API_KEY` |
+| `gemini:api` | Paid. Gemini API with Google Search | `GEMINI_API_KEY` |
+| `perplexity:api` | Paid. Perplexity Agent API, effort `fast` | `PERPLEXITY_API_KEY` |
+| `claude:api` | Paid. Claude API, needs the `judge` extra | `ANTHROPIC_API_KEY` |
+| `grok:api` | Paid. xAI API | `XAI_API_KEY` |
 
-- Perplexity, Claude and Grok apps have no collector here. Record those by hand and use `--answers`.
+- Keep no money in the Bright Data account. It then stops at the free allowance instead of charging, and the run pauses.
+- Copy by hand the same way every time: signed out or in a private chat, a new chat per question, the same plan. The page asks for the model and plan and saves them with each answer.
 - App and API answers are different series. `score-tally` reports each one under `by_series` and blocks a headline when a run mixes them.
-- Scraping an app may break that app's terms. Decide that per client before using a `consumer_app` source.
-- Start with `live-check FOLDER`. It is free. Adding `--ask "a question"` asks every assistant once, costs about one answer each, and saves nothing.
-- `--max-cost-usd` caps the whole run, including earlier parts of a resumed one, and cannot exceed the client's own limit. The last call can go slightly over, because search results have no fixed size.
+- Scraping an app may break that app's terms. Decide that per client before using the scraping service. Copying by hand is not scraping.
+- `live-check FOLDER --ask "a question"` asks every automatic source once and saves nothing. It costs money only for the API sources.
+- `--max-cost-usd` is required with `--live`. It caps the whole run, including earlier parts of a resumed one, and cannot exceed the client's own limit. The last call can go slightly over, because search results have no fixed size.
 - `max_tokens` in the settings counts search results too. Allow about 15,000 per API answer.
 - A bad key, an empty balance or an unknown model pauses the run without marking answers as failed. Fix it and use `--resume RUN_ID`.
 - Prices and model names were read on 2026-12-28 and are in `ENGINES`. Changing a model starts a new series.

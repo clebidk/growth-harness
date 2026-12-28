@@ -1,8 +1,11 @@
-"""Live answer collection for any client. Every call can cost money.
+"""Live answer collection for any client.
 
 Each engine and surface pair in the client's settings maps to one provider here. A
 `consumer_app` answer comes from a scraping service that reads the real app; an `api`
-answer comes from the assistant's own API with web search on. They are different series.
+answer comes from the assistant's own paid API with web search on. They are different series.
+
+The scraping service gives every account 5,000 free answers a month. With no money in that
+account it returns an error past the allowance, so it cannot cost anything.
 
 No system prompt is sent and search is never forced, so the assistant decides for itself.
 `cited_urls` holds only what the answer cites, not every page the assistant looked at.
@@ -10,7 +13,6 @@ No system prompt is sent and search is never forced, so the assistant decides fo
 
 from __future__ import annotations
 
-import base64
 import json
 import re
 import time
@@ -22,16 +24,17 @@ from urllib.parse import urlsplit
 
 from growth_harness.runner.adapters import LiveCollector
 from growth_harness.runner.collectors import CollectionStopped
+from growth_harness.runner.worksheet import split_citations
 
 MAX_OUTPUT_TOKENS = 8000
 MAX_SEARCHES = 5
 # Search results are billed as input and have no hard limit, so the reserve allows for this many.
 INPUT_ALLOWANCE = 60_000
 TYPICAL_TOKENS = 15_000  # per API answer, mostly search results; a guess like typical_usd
-# DataForSEO country codes.
-APP_LOCATIONS = {"US": 2840, "CA": 2124, "GB": 2826, "AU": 2036}
+BRIGHT_DATA = "https://api.brightdata.com/datasets/v3"
+POLL_S = 3.0
 
-Post = Callable[[str, dict[str, str], Any, float], Any]
+Fetch = Callable[[str, dict[str, str], Any, float], Any]  # url, headers, body (None for a GET), timeout
 
 
 class ProviderError(Exception):
@@ -67,7 +70,7 @@ class Call:
     locale: dict[str, Any]
     keys: dict[str, str]
     timeout_s: float
-    post: Post
+    fetch: Fetch
 
     def location(self) -> dict[str, str]:
         place = {"country": self.locale["country"]}
@@ -77,7 +80,7 @@ class Call:
 
 
 def _chatgpt_api(call: Call) -> dict[str, Any]:
-    data = call.post(
+    data = call.fetch(
         "https://api.openai.com/v1/responses",
         {"Authorization": f"Bearer {call.keys['OPENAI_API_KEY']}"},
         {
@@ -104,7 +107,7 @@ def _chatgpt_api(call: Call) -> dict[str, Any]:
 
 
 def _grok_api(call: Call) -> dict[str, Any]:
-    data = call.post(
+    data = call.fetch(
         "https://api.grok.com/v1/responses",
         {"Authorization": f"Bearer {call.keys['XAI_API_KEY']}"},
         {
@@ -128,7 +131,7 @@ def _grok_api(call: Call) -> dict[str, Any]:
 
 
 def _perplexity_api(call: Call) -> dict[str, Any]:
-    data = call.post(
+    data = call.fetch(
         "https://api.perplexity.ai/v1/agent",
         {"Authorization": f"Bearer {call.keys['PERPLEXITY_API_KEY']}"},
         {
@@ -158,7 +161,7 @@ def _perplexity_api(call: Call) -> dict[str, Any]:
 
 
 def _gemini_api(call: Call) -> dict[str, Any]:
-    data = call.post(
+    data = call.fetch(
         "https://generativelanguage.googleapis.com/v1beta/interactions",
         {"x-goog-api-key": call.keys["GEMINI_API_KEY"]},
         {
@@ -237,45 +240,49 @@ def _claude_api(call: Call, client: Any = None) -> dict[str, Any]:
     )
 
 
-def _scraped_app(app: str) -> Callable[[Call], dict[str, Any]]:
+def _scraped_app(dataset: str, page: str) -> Callable[[Call], dict[str, Any]]:
     def ask(call: Call) -> dict[str, Any]:
-        login = f"{call.keys['DATAFORSEO_LOGIN']}:{call.keys['DATAFORSEO_PASSWORD']}"
-        data = call.post(
-            f"https://api.dataforseo.com/v3/ai_optimization/{app}/llm_scraper/live/advanced",
-            {"Authorization": "Basic " + base64.b64encode(login.encode()).decode()},
-            [
-                {
-                    # The service decodes the question, so these two characters must be escaped.
-                    "keyword": call.question.replace("%", "%25").replace("+", "%2B"),
-                    "location_code": APP_LOCATIONS[call.locale["country"]],
-                    "language_code": call.locale["language"],
-                }
-            ],
+        headers = {"Authorization": f"Bearer {call.keys['BRIGHTDATA_API_KEY']}"}
+        deadline = time.monotonic() + call.timeout_s
+        data = call.fetch(
+            f"{BRIGHT_DATA}/scrape?dataset_id={dataset}&format=json",
+            headers,
+            {"input": [{"url": page, "prompt": call.question, "country": call.locale["country"].lower()}]},
             call.timeout_s,
         )
-        task = (data.get("tasks") or [{}])[0]
-        cost = data.get("cost") or 0.0
-        for part in (data, task):
-            code = part.get("status_code")
-            if code != 20000:
-                message = f"DataForSEO {code}: {part.get('status_message')}"
-                if str(code)[:3] in {"401", "402"}:  # sign-in or balance
-                    raise CollectionStopped(message)
-                return _answer(call, None, None, [], 0, 0, 0, cost=cost, error=message)
-        result = (task.get("result") or [{}])[0]
-        urls = [source.get("url") for source in result.get("sources") or []]
-        return _answer(call, result.get("model"), result.get("markdown"), urls, 0, 0, 0, cost=cost)
+        if isinstance(data, dict) and data.get("snapshot_id"):  # still working after a minute
+            data = _wait_for_snapshot(call, headers, data["snapshot_id"], deadline)
+        record = (data[0] if data else {}) if isinstance(data, list) else data
+        error = record.get("error") or record.get("error_message")
+        served_from = record.get("country")
+        if not error and served_from and served_from.upper() != call.locale["country"].upper():
+            error = f"asked from {served_from}, not {call.locale['country']}"
+        # Some replies also list pages the assistant only looked at, marked as not cited.
+        urls = [source.get("url") for source in record.get("citations") or [] if source.get("cited") is not False]
+        text, _ = split_citations(record.get("answer_text_markdown") or record.get("answer_text") or "")
+        return _answer(call, record.get("model"), text, urls, 0, 0, 0, cost=0.0, error=error)
 
     return ask
+
+
+def _wait_for_snapshot(call: Call, headers: dict[str, str], snapshot: str, deadline: float) -> Any:
+    while time.monotonic() < deadline:
+        status = call.fetch(f"{BRIGHT_DATA}/progress/{snapshot}", headers, None, 30).get("status")
+        if status == "ready":
+            return call.fetch(f"{BRIGHT_DATA}/snapshot/{snapshot}?format=json", headers, None, 30)
+        if status == "failed":
+            raise ProviderError("the scraping service could not get this answer")
+        time.sleep(POLL_S)
+    raise ProviderError("timed out waiting for the scraping service")
 
 
 # Prices per million tokens and per search, read from each service's price page on 2026-12-28.
 ENGINES: dict[str, Engine] = {
     "chatgpt:consumer_app": Engine(
-        _scraped_app("chat_gpt"), ("DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"), 0.004, supports_city=False
+        _scraped_app("gd_m7aof0k82r803d5bjm", "https://chatgpt.com/"), ("BRIGHTDATA_API_KEY",), 0.0, supports_city=False
     ),
     "gemini:consumer_app": Engine(
-        _scraped_app("gemini"), ("DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"), 0.004, supports_city=False
+        _scraped_app("gd_mbz66arm2mf9cu856y", "https://gemini.google.com/"), ("BRIGHTDATA_API_KEY",), 0.0, supports_city=False
     ),
     # chat-latest follows the model ChatGPT itself uses, so it changes when the app does.
     "chatgpt:api": Engine(_chatgpt_api, ("OPENAI_API_KEY",), 0.13, "chat-latest", 5.0, 30.0, 0.01),
@@ -311,7 +318,9 @@ def problems(engines: list[dict[str, Any]], locale: dict[str, Any], env: Mapping
         name = series(engine)
         known = ENGINES.get(name)
         if known is None:
-            found.append(f"{name}: no live collector; use one of {', '.join(sorted(ENGINES))}")
+            by_hand = "copy this app by hand with the worksheet command, then add --answers"
+            other = f"no live collector; use one of {', '.join(sorted(ENGINES))}"
+            found.append(f"{name}: {by_hand if engine['surface'] == 'consumer_app' else other}")
             continue
         missing = [key for key in known.keys if not env.get(key)]
         if missing:
@@ -322,8 +331,6 @@ def problems(engines: list[dict[str, Any]], locale: dict[str, Any], env: Mapping
             found.append(f"{name}: no price known for model {engine['model']}; use {known.model}")
         if locale.get("city") and not known.supports_city:
             found.append(f"{name}: can only ask from a country, not from {locale['city']}")
-        if known.model is None and locale["country"] not in APP_LOCATIONS:
-            found.append(f"{name}: country {locale['country']} is not set up; known: {', '.join(APP_LOCATIONS)}")
     return found
 
 
@@ -354,7 +361,7 @@ def build_collector(
     env: Mapping[str, str],
     *,
     timeout_s: float,
-    post: Post | None = None,
+    fetch: Fetch | None = None,
 ) -> LiveCollector:
     found = problems(engines, locale, env)
     if found:
@@ -368,7 +375,7 @@ def build_collector(
             started = time.monotonic()
             try:
                 result = known.ask(
-                    Call(known, engine.get("model"), prompt["text"], locale, keys, timeout_s, post or post_json)
+                    Call(known, engine.get("model"), prompt["text"], locale, keys, timeout_s, fetch or fetch_json)
                 )
             except ProviderError as exc:
                 result = {"raw_text": None, "cited_urls": [], "collection_error": str(exc), "cost_usd": 0.0}
@@ -391,12 +398,12 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None  # a redirect could carry the key to another host
 
 
-def post_json(url: str, headers: dict[str, str], body: Any, timeout_s: float) -> Any:
+def fetch_json(url: str, headers: dict[str, str], body: Any, timeout_s: float) -> Any:
     request = urllib.request.Request(
         url,
-        data=json.dumps(body).encode("utf-8"),
+        data=None if body is None else json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "User-Agent": "growth-harness", **headers},
-        method="POST",
+        method="GET" if body is None else "POST",
     )
     try:
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=timeout_s) as response:
