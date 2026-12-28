@@ -33,7 +33,7 @@ from growth_harness.runner.search_console import import_search_console
 from growth_harness.runner.site_checks import check_directory, check_site, http_fetch
 from growth_harness.runner.weekly import WeeklyRunner
 from growth_harness.runner.answer_files import save_answers
-from growth_harness.runner.worksheet import build_worksheet, load_answers, missing_answers
+from growth_harness.runner.worksheet import build_worksheet, copied_by_hand, load_answers, missing_answers
 from growth_harness.schema import SCHEMA_FILES, check_all_schemas, load_json, validate_instance
 from growth_harness.scoring.baseline import score_answer
 from growth_harness.scoring.claude_client import ClaudeJudgeClient
@@ -455,7 +455,7 @@ def _worksheet(args: argparse.Namespace) -> int:
     if not folder.prompt_set_path.exists():
         raise ValueError(f"{folder.root} has no prompt_set.json yet")
     config = load_json(folder.config_path)
-    apps = [engine for engine in config["engines"] if engine["surface"] == "consumer_app"]
+    apps = [engine for engine in config["engines"] if copied_by_hand(engine)]
     names = args.engines or [engine["engine"] for engine in apps if series(engine) not in ENGINES]
     not_apps = [name for name in names if name not in {engine["engine"] for engine in apps}]
     if not_apps:
@@ -510,7 +510,7 @@ def _live_check(args: argparse.Namespace) -> int:
         raise ValueError("; ".join(errors))
     config = load_json(folder.config_path)
     questions = load_json(folder.prompt_set_path)["prompts"] if folder.prompt_set_path.exists() else []
-    by_hand = [e for e in config["engines"] if e["surface"] == "consumer_app" and series(e) not in ENGINES]
+    by_hand = [e for e in config["engines"] if copied_by_hand(e) and series(e) not in ENGINES]
     automatic = [e for e in config["engines"] if e not in by_hand]
     found = problems(automatic, config["locale"], os.environ)
     if not questions:

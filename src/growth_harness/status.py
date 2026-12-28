@@ -95,6 +95,15 @@ def _numbers(tables: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
         "named": tally["mention"]["label"],
         "linked": tally["citation"]["label"],
         "failed_answers": tally["excluded_failures"],
+        "by_assistant": [
+            {
+                "assistant": name,
+                "mention": "0 of 0",
+                "citation": "0 of 0",
+                **{label: rate["label"] for label, rate in tally["by_series"].get(name, {}).items()},
+            }
+            for name in (f"{engine['engine']}:{engine['surface']}" for engine in run["engines"])
+        ],
     }
 
 
@@ -114,5 +123,10 @@ def format_status(rows: list[dict[str, Any]]) -> str:
                 f"  Latest run {latest['run']} ({latest['finished']}): named in {latest['named']} answers, "
                 f"linked in {latest['linked']}, {latest['failed_answers']} failed to collect"
             )
+            for part in latest["by_assistant"]:
+                shown = f"overview shown for {part['shown']} questions, " if "shown" in part else ""
+                lines.append(
+                    f"    {part['assistant']}: {shown}named in {part['mention']} answers, linked in {part['citation']}"
+                )
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

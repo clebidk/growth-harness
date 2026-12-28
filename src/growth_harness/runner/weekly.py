@@ -277,11 +277,15 @@ class WeeklyRunner:
                 answer["model"] = result["model"]
             answer["collection_error"] = error
             if classification["is_failure"]:
-                attempts = max(attempts, max_retries) + 1 if result.get("final") else attempts + 1
+                not_shown = classification["failure_class"] == "not_shown"
+                final = result.get("final") or not_shown  # asking again would pick the luckier result
+                attempts = max(attempts, max_retries) + 1 if final else attempts + 1
                 answer["retry_count"] = attempts
                 answer["failure_class"] = classification["failure_class"]
                 answer["state"] = "failed"
                 stored = self.store.put_answer(answer)
+                if not_shown:
+                    return stored
                 if attempts > max_retries:
                     self.store.put_dead_letter(
                         {
